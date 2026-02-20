@@ -33,7 +33,7 @@ class FamedStar(object):
 
     """
 
-    def __init__(self, catalog_id, star_id, teff=None, background_run_number=None):
+    def __init__(self, catalog_id, star_id, teff=None, background_run_number=None, background_fit=False):
         self.catalog_id = catalog_id
         self.star_id = star_id
         if teff:
@@ -57,10 +57,13 @@ class FamedStar(object):
         else:
             self.cp.background_results_dir = Path(self.cp.background_results_dir)
 
+        self.cp.background_star_dir = self.cp.background_results_dir/(self.catalog_id+self.star_id)
+        
         if self.cp.external_background_results_dir != '-99':
             self.cp.external_background_results_dir = Path(self.cp.external_background_results_dir)
  
-        self.bgp = diamonds.get_background(self.catalog_id, self.star_id, self.cp.background_results_dir, self.cp.background_run_number, self.cp.external_background_results_dir, self.cp.external_background_filename_suffix)
+        if background_fit == False:
+            self.bgp = diamonds.get_background(self.catalog_id, self.star_id, self.cp.background_results_dir, self.cp.background_run_number, self.cp.external_background_results_dir, self.cp.external_background_filename_suffix)
 
 
     ### Methods to be used by mupltiple modalities (e.g. GLOBAL and CHUNK)

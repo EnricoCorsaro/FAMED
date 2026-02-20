@@ -3,9 +3,11 @@ import os
 import subprocess
 
 from . import asteroseismic_functions as astero
+from . import background as bkg
 
 __all__ = ['write_uniform_prior',
            'write_data_range',
+           'run_background',
            'get_background',
            'set_peakbagging',
            'run_peakbagging',
@@ -43,6 +45,74 @@ def write_data_range(filename, boundaries):
     """
     np.savetxt(filename, [boundaries],fmt='%.5f')
 
+def run_background(catalog_id, star_id, subdir, model_name, diamonds_path, prior_filename='background_hyperParameters', low_threshold=0.0, high_threshold=0.0, pca_flag=0, clean=False):
+    """
+    Execute the DIAMONDS Background code. 
+
+    This function executes the background code based on DIAMONDS for multiple input models. 
+    
+    Parameters
+    ----------
+    catalog_id : str
+        Catalogue ID of the star (e.g. 'KIC' for Kepler).
+    star_id : str
+        ID of the star as a string (e.g. '0012008916' or '7037405').
+    subdir : str
+        The name(s) of the subfolder(s) in which the results will be stored.
+    n_threads : int, default: 12
+        Number of available threads for parallel processing of multiple runs.
+    prior_filename : str, default: 'prior_hyperParameters'
+        Root of the prior hyperparameters filename.
+    """
+
+    background_results_dir = diamonds_path/'Background'/'results'
+    star_dir = background_results_dir/(catalog_id + star_id)
+
+    # Create subdirectories for each run, if not already present
+    n_runs = len(subdir)    
+    for i in range(0, n_runs):
+        directory = star_dir/str(subdir[i])
+        os.makedirs(directory, exist_ok=True)
+
+        # Clean the current subdirectory content if requested and there is at least one file already present
+        if clean:
+            if os.path.isfile(directory/'background_computationParameters.txt'):
+                for filename in os.listdir(directory):
+                    file_path = os.path.join(directory, filename)
+                    if os.path.isfile(file_path):
+                        os.remove(file_path)
+
+    cwd = os.getcwd()
+    os.chdir(diamonds_path/'Background'/'build')
+
+    output_err_filename = catalog_id + star_id + '_bkg.out'
+
+    filename_subdir =  catalog_id + star_id + '_subdir.txt'
+    with open(filename_subdir,'w') as f:
+        for subdir_run in subdir:
+            f.write('{}\n'.format(subdir_run))
+
+    filename_model_name =  catalog_id + star_id + '_model_names.txt'
+    with open(filename_model_name,'w') as f:
+        for model_name_run in model_name:
+            f.write('{}\n'.format(model_name_run))
+
+    command = 'parallel ./background ::: {} ::: {} :::: {} ::::+ {} ::: {} ::: {} ::: {} ::: {}'.format(catalog_id,star_id,filename_subdir,filename_model_name,prior_filename,low_threshold,high_threshold,pca_flag)
+    process = subprocess.run(command,shell=True,stdout=open(output_err_filename,'w'),stderr=subprocess.STDOUT)
+    os.remove(filename_subdir)
+    os.remove(filename_model_name)
+   
+    if process.returncode==0:
+        os.remove(output_err_filename) 
+    os.chdir(cwd)
+    flag_computation_completed = np.zeros(len(subdir),dtype='int')
+
+    for i in range(0, len(subdir)):
+        if os.path.isfile(star_dir/str(subdir[i])/'background_parameterSummary.txt'):
+            flag_computation_completed[i] = 1
+
+    return flag_computation_completed
+
 def get_background(catalog_id, star_id, background_results_dir, background_run_number='00', external_background_results_dir='-99', external_background_filename_suffix='_backgroundParameters.txt'):
     """
     Retrieve the background model if previously fitted using DIAMONDS.
@@ -71,19 +141,19 @@ def get_background(catalog_id, star_id, background_results_dir, background_run_n
         'ThreeHarveyColor')
     """
     bg_name_list = np.array(['Flat','Original','OneHarvey','OneHarveyColor','TwoHarvey','TwoHarveyColor','ThreeHarvey','ThreeHarveyColor'])
-    
-    if external_background_results_dir == '-99':
-        # Read background model fitted parameters
-        print(' Reading background fit result from subfolder', str(background_run_number).zfill(2))
 
-        bg_par = np.loadtxt(background_results_dir/(catalog_id + star_id)/str(background_run_number).zfill(2)/'background_parameterSummary.txt',usecols=(0,),comments='#')
+    if external_background_results_dir == '-99':
+        # Read background model fitted parameters obtained by the Background code extension of DIAMONDS
+        print(' Reading background fit result from subfolder', str(background_run_number).zfill(2))
+        results_dir = str(background_results_dir) + '/' + catalog_id + star_id + '/' + str(background_run_number).zfill(2) + '/'
+        bg_par, _, _ = bkg.get_background_params(catalog_id, star_id, results_dir)
 
         # Read background model name
         if os.path.isfile(background_results_dir/(catalog_id + star_id)/str(background_run_number).zfill(2)/'background_computationParameters.txt'):
-            config = np.loadtxt(background_results_dir/(catalog_id + star_id)/str(background_run_number).zfill(2)/'background_computationParameters.txt',dtype='str',comments='#')
+            bg_name = bkg.get_background_name(catalog_id, star_id, results_dir)
         else:
             config = np.loadtxt(background_results_dir/(catalog_id + star_id)/str(background_run_number).zfill(2)/'background_configuringParameters.txt',dtype='str',comments='#')
-        bg_name = config[-2]
+            bg_name = config[-2]
 
         # Apply the following in case the background name is not listed among the
         # computation parameters of the Background fit (e.g. an older version of

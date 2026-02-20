@@ -1,5 +1,6 @@
 from .configuring_parameters import ConfiguringParameters
 from .star_object import *
+from .background_object import *
 from .global_object import *
 from .chunk_object import *
 from .complete_object import *
@@ -7,7 +8,26 @@ from .utils import *
 from matplotlib.backends.backend_pdf import PdfPages
 
 
-__all__ = ['GLOBAL','CHUNK','ECHELLE','COMPLETE']
+__all__ = ['BACKGROUND','GLOBAL','CHUNK','ECHELLE','COMPLETE']
+def BACKGROUND(catalog_id, star_id, teff, background_run_number=None, force=True):
+    """
+    Helper function to run all steps, including plotting, of BACKGROUND modality.
+
+    Parameters
+    ----------
+    catalog_id : str
+        Catalogue ID of the star (e.g. 'KIC' for Kepler).
+    star_id : str
+        ID of the star as a string (e.g. '0012008916' or '7037405').
+    teff : float
+        Effective temperature of the star in Kelvin.
+    """
+    famed_obj = Background(catalog_id,star_id,teff,background_run_number)
+
+    famed_obj.make_guess(force=force)
+    famed_obj.make_sampling(force=force)
+    #famed_obj.make_background_plots()
+    return famed_obj
 
 def GLOBAL(catalog_id, star_id, teff, background_run_number=None, force=True, fit=True):
     """
