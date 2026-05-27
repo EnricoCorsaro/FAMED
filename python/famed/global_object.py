@@ -6,6 +6,9 @@ import glob
 import pickle
 from statistics import median_high
 import matplotlib.pyplot as plt
+from colorama import init as colorama_init
+from colorama import Fore
+from colorama import Style
 
 from .star_object import *
 from .utils import *
@@ -38,9 +41,11 @@ class Global(FamedStar):
     def __init__(self, catalog_id, star_id, teff, background_run_number=None, load_islands=False):
         FamedStar.__init__(self, catalog_id, star_id, teff, background_run_number)
 
+        colorama_init() 
+
         if self.cp.print_on_screen:
             print('-------------------------------------------------')
-            print(' Performing GLOBAL modality for ' + catalog_id + star_id + '.')
+            print(f' Performing GLOBAL modality for {Fore.LIGHTGREEN_EX}' + catalog_id + star_id + f'{Style.RESET_ALL}.')
             print('-------------------------------------------------')
 
         # Create output directories if not already present
@@ -89,7 +94,12 @@ class Global(FamedStar):
         modality of FAMED. It generates the directory structure to be used for 
         future steps as well.
         """
-        diamonds.set_peakbagging(self.catalog_id, self.star_id, self.bgp, self.cp.diamonds_path, self.cp.background_data_dir, self.cp.background_results_dir, self.cp.external_background_results_dir, self.cp.dnu_cl2, self.cp.dnu_agb, self.cp.n_dnu_envelope, self.cp.n_sigma_envelope, self.cp.n_sigma_envelope_cl, self.cp.n_sigma_envelope_tip, self.cp.numax_threshold, self.cp.numax_coeff_low, self.cp.numax_coeff_high, self.cp.numax_exponent_low, self.cp.numax_exponent_high,force=force)
+        diamonds.set_peakbagging(self.catalog_id, self.star_id, self.bgp, self.cp.diamonds_path, self.cp.background_data_dir, 
+                                 self.cp.background_results_dir, self.cp.external_background_results_dir, 
+                                 self.cp.dnu_cl2, self.cp.dnu_agb, self.cp.n_dnu_envelope, self.cp.n_sigma_envelope, 
+                                 self.cp.n_sigma_envelope_cl, self.cp.n_sigma_envelope_tip, self.cp.numax_threshold, 
+                                 self.cp.numax_coeff_low, self.cp.numax_coeff_high, self.cp.numax_exponent_low, 
+                                 self.cp.numax_exponent_high,force=force)
         
         # Read input PSD and global asteroseismic parameters
 
@@ -98,7 +108,8 @@ class Global(FamedStar):
         gauss_par = np.loadtxt(self.star_dir/'gaussianEnvelopeParameters.txt')
         numax = gauss_par[1]
         freqbin = freq[1]-freq[0]
-        dnu = astero.compute_scaling_dnu(numax, self.cp.numax_threshold, self.cp.numax_coeff_low, self.cp.numax_coeff_high, self.cp.numax_exponent_low, self.cp.numax_exponent_high)
+        dnu = astero.compute_dnu_scaling(numax, self.cp.numax_threshold, self.cp.numax_coeff_low, self.cp.numax_coeff_high, 
+                                         self.cp.numax_exponent_low, self.cp.numax_exponent_high)
 
         # Run DIAMONDS in a global multi-modal fit in order to identify the
         # chunks and estimate global frequencies and the value of DeltaNu
@@ -134,7 +145,9 @@ class Global(FamedStar):
                                       'fwhm':       linewidth,
                                       'duplet':     False}
 
-            flag_computation_completed = diamonds.run_peakbagging(self.catalog_id, self.star_id, peakbagging_parameters,0,0,1, self.cp.dp_isla, self.cp.diamonds_path, self.cp.n_threads, self.cp.prior_filename)
+            flag_computation_completed = diamonds.run_peakbagging(self.catalog_id, self.star_id, peakbagging_parameters,0,0,1, 
+                                                                  self.cp.dp_isla, self.cp.diamonds_path, 
+                                                                  self.cp.n_threads, self.cp.prior_filename)
         else:
             print(' The multi-modal fit is not performed.')
             print(' Using the sampling already available from a previous attempt.\n')            
@@ -230,11 +243,14 @@ class Global(FamedStar):
 
         n_bins_acf = round(len(nest_iter)/self.cp.n_bins_acf_scaling)
         par_hist, asef_hist = self.compute_asef(par0,nest_iter,n_bins_acf)
-        acf_dnu, interpolated_dnu, interpolated_acf = self.compute_acf_dnu(scaling_dnu,par_hist,asef_hist)
+        coeff_acf, err_acf, interpolated_dnu, interpolated_acf = self.compute_acf_dnu(scaling_dnu,par_hist,asef_hist)
+        acf_dnu = coeff_acf[1]
+        acf_dnu_sig = err_acf[1]
 
         # Save some attributes
 
         self.acf_dnu = acf_dnu
+        self.acf_dnu_sig = acf_dnu_sig
         self.interpolated_dnu = interpolated_dnu
         self.interpolated_acf = interpolated_acf
         
@@ -250,7 +266,8 @@ class Global(FamedStar):
         
         # Find an appropriate epsilon based on the input temperature.
 
-        interp_epsi, dnu_array, epsi_array, teff_array, epsi_fit_array  = astero.interpolate_epsilon(teff, acf_dnu, self.cp.dnu_threshold, self.cp.epsilon_offset, self.cp.epsilon_slope)
+        interp_epsi, dnu_array, epsi_array, teff_array, epsi_fit_array  = astero.interpolate_epsilon(teff, acf_dnu, self.cp.dnu_threshold, 
+                                                                                                     self.cp.epsilon_offset, self.cp.epsilon_slope)
 
         # Save stuff for plotting later
 
@@ -382,7 +399,7 @@ class Global(FamedStar):
         if n_depressed_freq >= n_central_freq*self.cp.depressed_dipole_fraction:
             flag_depressed_dipole = True
             if self.cp.print_on_screen:
-                print('\nThe star is likely to have depressed dipole modes.\n')
+                print('\n The star is likely to have depressed dipole modes.\n')
 
         # Set up priors for the sliding pattern fit
 
@@ -989,7 +1006,10 @@ class Global(FamedStar):
 
             if self.cp.correct_radial_frequencies:
                 delta_nu0 = radial_freq_reference - closest(radial_freq_reference,freq1_radial)
-                ap = astero.get_asymptotic_parameters(numax,fit_dnu,teff, self.cp.d01_mass_offset, self.cp.d01_mass_slope, self.cp.d01_offset, self.cp.d02_mass_offset, self.cp.d02_mass_slope, self.cp.d02_offset, self.cp.d03_slope,self.cp.d03_offset, self.cp.numax_sun, self.cp.dnu_sun, self.cp.teff_sun)
+                ap = astero.get_asymptotic_parameters(numax,fit_dnu,teff, self.cp.d01_mass_offset, self.cp.d01_mass_slope, 
+                                                      self.cp.d01_offset, self.cp.d02_mass_offset, self.cp.d02_mass_slope, 
+                                                      self.cp.d02_offset, self.cp.d03_slope,self.cp.d03_offset, 
+                                                      self.cp.numax_sun, self.cp.dnu_sun, self.cp.teff_sun)
 
                 if delta_nu0 < ap['d02']: 
                     freq1_radial = freq1_radial + delta_nu0
@@ -1012,7 +1032,8 @@ class Global(FamedStar):
             if n_radial != 0:
                 # Select only good l=0 frequencies
 
-                good_freq_index_radial = astero.assess_freq_asymptotic(freq1_radial,order_radial,0,fit_dnu,fit_epsi,fit_alpha,fit_d01,numax,tolerance)
+                good_freq_index_radial = astero.assess_freq_asymptotic(freq1_radial,order_radial,0,fit_dnu,fit_epsi,
+                                                                       fit_alpha,fit_d01,numax,tolerance)
 
                 if self.cp.print_on_screen:
                     if len(good_freq_index_radial) < n_radial:
@@ -1198,7 +1219,7 @@ class Global(FamedStar):
         # Save the value of dnu from ACF and the value of epsilon from diagram
 
         with open(peakbagging_filename_global, 'w') as f:
-            f.write('# nuMax (uHz), DeltaNu_ACF (uHz), DeltaNu_fit (uHz), epsilon, epsilon (interpolated), alpha, Teff (K), N_chunks, Flag depressed dipole (0 = NO, 1 = YES), Evolutionary Stage (0 = MS, 1 = SG, 2 = RGB, 3 = RC1, 4 = RC2, 5 = AGB)\n')
+            f.write('# nuMax (uHz), DeltaNu_ASEF_ACF (uHz), DeltaNu_fit (uHz), epsilon, epsilon (interpolated), alpha, Teff (K), N_chunks, Flag depressed dipole (0 = NO, 1 = YES), Evolutionary Stage (0 = MS, 1 = SG, 2 = RGB, 3 = RC1, 4 = RC2, 5 = AGB)\n')
             f.write('{:.4f}  {:.4f}  {:.4f}  {:.4f}  {:.4f}   {:.4f}  {:.1f}  {:d}  {:d}  {:d}\n'.format(numax,acf_dnu,best_dnu,best_epsi,interp_epsi,best_alpha,teff,n_chunks,flag_depressed_dipole,evolutionary_stage_index))
 
             # Save the frequency positions of each chunk identified in GLOBAL.

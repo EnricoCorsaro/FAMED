@@ -4,7 +4,8 @@ from scipy.interpolate import interp1d
 from .utils import *
 
 __all__ = ['assess_freq_asymptotic',
-           'compute_scaling_dnu',
+           'compute_numax_scaling',
+           'compute_dnu_scaling',
            'get_asymptotic_parameters',
            'get_linewidth',
            'get_modeid',
@@ -144,7 +145,31 @@ def asymptotic_relation_nonradial(enn,numax,ell,param):
     return freq_asymp
 
 
-def compute_scaling_dnu(numax, numax_threshold=300, numax_coeff_low=0.267, numax_coeff_high=0.22, numax_exponent_low=0.76, numax_exponent_high=0.797):
+def compute_numax_scaling(teff,logg,logg_sun=4.43775,teff_sun=5777.,numax_sun=3150.0):
+    """
+    Author: Enrico Corsaro
+    email: enrico.corsaro@inaf.it
+    Created: June 2022
+    INAF-OACT
+
+    This method provides as output an estimate of nuMax (frequency of maximum oscillation power) based on 
+    input values of effective temperature and surface gravity. The estimate relies on the scaling relation suggested
+    by Brown et al. 1991 (see also Kjeldsen & Bedding 1995, Garcia & Ballot 2019).
+    
+    :param teff: Stellar effective temperature in Kelvin
+    :type teff: float
+
+    :param logg: Stellar surface gravity in dex
+    :type logg: float
+
+    log g is in dex and g has to be in cgs units
+    """
+    
+    numax = numax_sun * 10**(logg - logg_sun) / np.sqrt(teff_sun/teff)
+    return numax
+
+
+def compute_dnu_scaling(numax, numax_threshold=300, numax_coeff_low=0.267, numax_coeff_high=0.22, numax_exponent_low=0.76, numax_exponent_high=0.797):
     """
     Compute the large frequency separation (`dnu`).
 

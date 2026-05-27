@@ -6,6 +6,9 @@ import glob
 import pickle
 from statistics import median_high
 import matplotlib.pyplot as plt
+from colorama import init as colorama_init
+from colorama import Fore
+from colorama import Style
 
 from .star_object import *
 from .utils import *
@@ -35,6 +38,8 @@ class Chunk(FamedStar):
     """
     def __init__(self, catalog_id, star_id, background_run_number=None, load_islands=False):
         FamedStar.__init__(self, catalog_id, star_id, background_run_number=background_run_number)
+       
+        colorama_init() 
         
         if load_islands and self.cp.save_progress_pickle:
             if self.cp.print_on_screen:
@@ -73,7 +78,7 @@ class Chunk(FamedStar):
         gauss_par = np.loadtxt(self.star_dir/'gaussianEnvelopeParameters.txt')
         numax = gauss_par[1]
         freqbin = freq[1]-freq[0]
-        dnu = astero.compute_scaling_dnu(numax, self.cp.numax_threshold, self.cp.numax_coeff_low, self.cp.numax_coeff_high, self.cp.numax_exponent_low, self.cp.numax_exponent_high)
+        dnu = astero.compute_dnu_scaling(numax, self.cp.numax_threshold, self.cp.numax_coeff_low, self.cp.numax_coeff_high, self.cp.numax_exponent_low, self.cp.numax_exponent_high)
         maxpower = max(psd)
         maxpower *= 1.1
 
@@ -340,12 +345,10 @@ class Chunk(FamedStar):
         nyq = np.loadtxt(self.star_dir/'NyquistFrequency.txt')
 
         if self.cp.print_on_screen:
-            print(' ---------------------------------------------------')
-            print(' Parameter range (uHz): [{:.2f}, {:.2f}]'.format(min(par0),max(par0)))
-            print(' ---------------------------------------------------\n')
-            print(' -------------------------------------------------')
-            print(' PSD frequency range (uHz): [{:.2f}, {:.2f}]'.format(min(freq),max(freq)))
-            print(' -------------------------------------------------\n')
+            print(' ------------------------------------------------------------------')
+            print(f' Parameter range of the chunk (uHz): {Fore.LIGHTCYAN_EX}[{min(par0):.2f}, {max(par0):.2f}]{Style.RESET_ALL}')
+            print(f' Total PSD frequency range to inspect (uHz): {Fore.LIGHTCYAN_EX}[{min(freq):.2f}, {max(freq):.2f}]{Style.RESET_ALL}')
+            print(' ------------------------------------------------------------------\n')
 
         # Load the information available from the global fit
         # Load asymptotic parameters
@@ -391,7 +394,7 @@ class Chunk(FamedStar):
             fwhm_global = fwhm_global[tmp_chunk]
             self.freqs_global[run_number] = freq_global
         else:
-            print(' This chunk is empty according to global fit. Skip chunk.')
+            print(f' {Fore.LIGHTRED_EX}This chunk is empty according to global fit. Skip chunk.{Style.RESET_ALL}\n')
             return False
 
 
@@ -467,7 +470,7 @@ class Chunk(FamedStar):
 
         gauss_par = np.loadtxt(self.star_dir/'gaussianEnvelopeParameters.txt')
         numax = gauss_par[1]
-        scaling_dnu = astero.compute_scaling_dnu(numax)
+        scaling_dnu = astero.compute_dnu_scaling(numax)
 
         # Set a binwidth proportional to the expected separation between adjacent peaks (normally taken as d02/2) if MS
         # or smaller if RG star.
@@ -849,8 +852,8 @@ class Chunk(FamedStar):
                 index = np.argmax(total_weights_radial)
                 radial_index = index + min(tmp_radial)
             else:
-                print(' The l=0 mode could not be located based on the position from the global fit. ')
-                print(' This could be caused by the low SNR of the chunk.')
+                print(f' {Fore.LIGHTRED_EX}The l=0 mode could not be located based on the position from the global fit.')
+                print(f' This could be caused by the low SNR of the chunk.{Style.RESET_ALL}')
                 return False   
     
             # Check if the selected peak is not the adjacent l=2 by assessing the total weight of the subsequent modes.

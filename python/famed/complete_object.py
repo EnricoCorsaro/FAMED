@@ -6,6 +6,9 @@ import glob
 import pickle
 from statistics import median_high
 import matplotlib.pyplot as plt
+from colorama import init as colorama_init
+from colorama import Fore
+from colorama import Style
 
 from .star_object import *
 from .utils import *
@@ -35,7 +38,13 @@ class Complete(FamedStar):
     """
     def __init__(self, catalog_id, star_id, background_run_number=None):
         FamedStar.__init__(self, catalog_id, star_id, background_run_number=background_run_number)
-       
+      
+        if self.cp.print_on_screen:
+            print('----------------------------------------------------')
+            print(f' Performing {Fore.GREEN}COMPLETE{Style.RESET_ALL} modality for {Fore.LIGHTRED_EX}' + catalog_id + ' ' + star_id + f'{Style.RESET_ALL}.')
+            print('----------------------------------------------------')
+            print(' ')
+
         if self.cp.print_on_screen:
             print(' Loading saved information from the pickled object.\n')
 
@@ -44,6 +53,7 @@ class Complete(FamedStar):
 
         temp = pickle.load(open(self.star_dir/(self.catalog_id+self.star_id+'_chunk.pickle'),'rb'))
         self.__dict__ = temp.__dict__.copy()
+        self.modality = 'COMPLETE'
 
 
     def make_complete(self,run,prior=True,fit=True):
@@ -86,7 +96,7 @@ class Complete(FamedStar):
         len_head = len(str(peakbagging_filename_chunk))
 
         if self.cp.print_on_screen:
-            print(' Number of chunks available for high-dimensional fitting:', n_chunks, '\n')
+            print(f' Number of chunks available for high-dimensional fitting:{Fore.LIGHTCYAN_EX}', n_chunks, f'{Style.RESET_ALL}\n')
 
         self.chunk_number_complete = [None]*n_chunks
         self.enn = [None]*n_chunks
@@ -185,7 +195,6 @@ class Complete(FamedStar):
                 self.p_det[i] = p_det
 
         if self.cp.save_progress_pickle:
-            self.modality = 'COMPLETE'
             pickle.dump(self,open(self.star_dir/(self.catalog_id+self.star_id+'_complete.pickle'),'wb'))
 
         if fit:
@@ -195,7 +204,7 @@ class Complete(FamedStar):
                 fwhm_values = fwhm_values[0]
 
             if self.cp.print_on_screen:
-                print(" Performing the high-dimensional fit with DIAMONDS for #:",n_chunks, "chunk(s).\n")
+                print(f" Performing the high-dimensional fit with DIAMONDS for {Fore.LIGHTCYAN_EX}",n_chunks, f"{Style.RESET_ALL}chunk(s).\n")
                 print(" This operation may take up to several minutes...")
 
             peakbagging_parameters = { 'subdir':     self.cp.complete_subdir,
@@ -207,6 +216,7 @@ class Complete(FamedStar):
             flag_computation_completed = diamonds.run_peakbagging(self.catalog_id,self.star_id,peakbagging_parameters,0,0,0,self.cp.dp_pb,self.cp.diamonds_path, self.cp.n_threads, self.cp.prior_filename,merge=True,clean=True)
 
         return self.n_chunks, self.chunk_number_complete
+
 
     def prepare_results(self,run):
         """
@@ -236,13 +246,13 @@ class Complete(FamedStar):
                 # Check if the given run exists. If not, exit from the routine
                 if not os.path.isfile(peakbagging_filename_complete/'peakbagging_computationParameters.txt'):
                     if self.cp.print_on_screen:
-                        print(" The high-dimensional fit for this chunk was not executed. Quitting program.")
+                        print(f" {Fore.LIGHTRED_EX}The high-dimensional fit for this chunk was not executed. Quitting program.{Style.RESET_ALL}")
                     return False
                 else:
                     if not os.path.isfile(peakbagging_filename_complete/'peakbagging_parameterSummary.txt'):
                         if self.cp.print_on_screen:
-                            print(' CHUNK #:', str(run), 'PeakBagging fit did not produce Summary file.')
-                            print(' Using sampling evolution and posterior values to compute results.')
+                            print(f' CHUNK #:{Fore.LIGHTCYAN_EX}', str(run), f'{Style.RESET_ALL}{Fore.YELLOW}PeakBagging fit did not produce Summary file.')
+                            print(f' Using sampling evolution and posterior values to compute results.{Style.RESET_ALL}')
                             
                             parameter_filenames = np.sort(glob.glob(str(peakbagging_filename_complete) + '/peakbagging_parameter0*.txt'))
                             n_params = parameter_filenames.size
@@ -264,7 +274,7 @@ class Complete(FamedStar):
                                 upper_error = lower_error
                     else:
                         if self.cp.print_on_screen:
-                            print(' CHUNK #:', str(run), 'Using parameterSummary file from PeakBagging fit.')
+                            print(f' CHUNK #:{Fore.LIGHTCYAN_EX}', str(run), f'{Style.RESET_ALL}Using parameterSummary file from PeakBagging fit.')
 
                         params,lowerpar,upperpar = np.loadtxt(str(peakbagging_filename_complete) + '/peakbagging_parameterSummary.txt',unpack=True,usecols=(1,4,5))   # Median value of the free parameter
                         lower_error = params - lowerpar
@@ -288,7 +298,7 @@ class Complete(FamedStar):
                     fwhm_sig_low = lower_error[2:n_params:3]
                     fwhm_sig_up = upper_error[2:n_params:3]
 
-                    print(" Number of modes that will be printed:", n_modes, "\n")
+                    print(f" Number of modes that will be printed:{Fore.LIGHTCYAN_EX}", n_modes, f"{Style.LIGHTRED_EX}\n")
 
                     self.mode_freq[index] = freq
                     self.mode_amp[index] = amp
@@ -312,7 +322,7 @@ class Complete(FamedStar):
                             f.write('{:2d} {:5d}  {:8.1f}  {:15.5f}  {:12.5f}  {:12.5f}  {:15.5f}  {:12.5f}  {:12.5f}  {:15.5f}  {:12.5f}  {:12.5f}  {:12.3f}\n'.format(int(enn[i]),int(ell[i]),emm[i],freq[i],freq_sig_low[i],freq_sig_up[i],amp[i],amp_sig_low[i],amp_sig_up[i],fwhm[i],fwhm_sig_low[i],fwhm_sig_up[i],p_det[i]))
             else:
                 if self.cp.print_on_screen:
-                    print(" The requested chunk is not in the list of fitted chunks. Quitting program.")
+                    print(f" {Fore.LIGHTRED_EX}The requested chunk is not in the list of fitted chunks. Quitting program.{Style.RESET_ALL}")
                     return False
 
         if self.cp.save_progress_pickle:
@@ -320,6 +330,81 @@ class Complete(FamedStar):
             pickle.dump(self,open(self.star_dir/(self.catalog_id+self.star_id+'_complete.pickle'),'wb'))
 
         return True
+
+
+    def concatenate_results(self):
+        """
+        Concatenates all the results from the COMPLETE module into a single ASCII file.
+        """
+        peakbagging_filename_chunk_complete = self.star_dir/self.cp.summary_subdir/(self.catalog_id + self.star_id + self.cp.peakbagging_filename_label + self.cp.complete_subdir + '_')
+        peakbagging_filename_concatenated = self.star_dir/self.cp.summary_subdir/(self.catalog_id + self.star_id + '_peakbagging.txt') 
+      
+        path = str(self.star_dir) + '/' + str(self.cp.summary_subdir) + '/'
+        all_files = os.listdir(path)
+        filtered_files = list(filter(lambda x : self.modality in x, all_files)) 
+        n_total = []
+        l_total = []
+        m_total = []
+        freq_total = []
+        freq_le_total = []
+        freq_ue_total = []
+        amp_total = []
+        amp_le_total = []
+        amp_ue_total = []
+        fwhm_total = []
+        fwhm_le_total = []
+        fwhm_ue_total = []
+        p_det_total = []
+
+        for i in range(0,len(filtered_files)):
+            peakbagging_filename_complete = filtered_files[i]
+
+            n, l, m, freq, freq_le, freq_ue, amp, amp_le, amp_ue, fwhm, fwhm_le, fwhm_ue, p_det = np.loadtxt(path + peakbagging_filename_complete,unpack=True,comments='#')
+            n_total = np.append(n_total,n)
+            l_total = np.append(l_total,l)
+            m_total = np.append(m_total,m)
+            freq_total = np.append(freq_total,freq)
+            freq_le_total = np.append(freq_le_total,freq_le)
+            freq_ue_total = np.append(freq_ue_total,freq_ue)
+            amp_total = np.append(amp_total,amp)
+            amp_le_total = np.append(amp_le_total,amp_le)
+            amp_ue_total = np.append(amp_ue_total,amp_ue)
+            fwhm_total = np.append(fwhm_total,fwhm)
+            fwhm_le_total = np.append(fwhm_le_total,fwhm_le)
+            fwhm_ue_total = np.append(fwhm_ue_total,fwhm_ue)
+            p_det_total = np.append(p_det_total,p_det)
+
+        # Sorting results by increasing frequency value
+
+        sorted_indices = np.argsort(freq_total)
+        enn = n_total[sorted_indices]
+        ell = l_total[sorted_indices]
+        emm = m_total[sorted_indices]
+        freq = np.sort(freq_total)
+        freq_sig_low = freq_le_total[sorted_indices]
+        freq_sig_up = freq_ue_total[sorted_indices]
+        amp = amp_total[sorted_indices]
+        amp_sig_low = amp_le_total[sorted_indices]
+        amp_sig_up = amp_ue_total[sorted_indices]
+        fwhm = fwhm_total[sorted_indices]
+        fwhm_sig_low = fwhm_le_total[sorted_indices]
+        fwhm_sig_up = fwhm_ue_total[sorted_indices]
+        p_det = p_det_total[sorted_indices]
+        
+        n_modes = len(freq)
+
+        if n_modes >= 1:
+            # Save peakbagging mode parameters with peak significance tests applied.
+            with open(str(peakbagging_filename_concatenated),'w') as f:
+                # Save the individual oscillation frequencies from the global fit, their uncertainties, mode identification    
+                f.write('# Col 1: n, Col 2: l, Col 3: m, Col 4: Frequency (uHz), Col 5: Lower 1-sigma Frequency (uHz), \n')
+                f.write('# Col 6: Upper 1-sigma Frequency (uHz), Col 7: Amplitude (ppm), \n')
+                f.write('# Col 8: Lower 1-sigma Amplitude (ppm), Col 9: Upper 1-sigma Amplitude (ppm), \n')
+                f.write('# Col 10: Linewidth (uHz), Col 11: Lower 1-sigma Linewidth (uHz), Col 12: Upper 1-sigma Linewidth (uHz), Col 13: P (detection) \n')
+
+                for i in range(0, n_modes):
+                    f.write('{:2d} {:5d}  {:8.1f}  {:15.5f}  {:12.5f}  {:12.5f}  {:15.5f}  {:12.5f}  {:12.5f}  {:15.5f}  {:12.5f}  {:12.5f}  {:12.3f}\n'.format(int(enn[i]),int(ell[i]),emm[i],freq[i],freq_sig_low[i],freq_sig_up[i],amp[i],amp_sig_low[i],amp_sig_up[i],fwhm[i],fwhm_sig_low[i],fwhm_sig_up[i],p_det[i])) 
+
 
     def make_complete_plots(self,run):
         """
