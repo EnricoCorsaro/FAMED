@@ -6,10 +6,12 @@ from .chunk_object import *
 from .complete_object import *
 from .utils import *
 from matplotlib.backends.backend_pdf import PdfPages
-
+from colorama import init as colorama_init
+from colorama import Fore
+from colorama import Style
 
 __all__ = ['BACKGROUND','GLOBAL','CHUNK','ECHELLE','COMPLETE']
-def BACKGROUND(catalog_id, star_id, teff, background_run_number=None, force=True):
+def BACKGROUND(catalog_id, star_id, teff=None, logg=None, numax_guess=None, numax_fit=None, force=True, clean=True):
     """
     Helper function to run all steps, including plotting, of BACKGROUND modality.
 
@@ -21,12 +23,23 @@ def BACKGROUND(catalog_id, star_id, teff, background_run_number=None, force=True
         ID of the star as a string (e.g. '0012008916' or '7037405').
     teff : float
         Effective temperature of the star in Kelvin.
+    numax_guess: float
+        An estimate of nuMax to be used as a guideline to identify the region of the power excess.
+        If provided, the estimation of the numax guess will take this value into account.
+    numax_fit: float
+        The value of nuMax to be used for the fitting. If provided, the estimation of the numax guess
+        will not be executed
+    force : bool
+        Flag to force the computation of the priors and background fits.
     """
-    famed_obj = Background(catalog_id,star_id,teff,background_run_number)
+    famed_obj = Background(catalog_id,star_id)
 
-    famed_obj.make_guess(force=force)
-    famed_obj.make_sampling(force=force)
-    #famed_obj.make_background_plots()
+    if numax_fit == None:
+        famed_obj.make_guess(teff,logg,numax_guess,force=force)
+
+    famed_obj.make_sampling(numax=numax_fit, force=force, clean=clean)
+    famed_obj.make_background_plots()
+
     return famed_obj
 
 def GLOBAL(catalog_id, star_id, teff, background_run_number=None, force=True, fit=True):
@@ -82,7 +95,7 @@ def CHUNK(catalog_id, star_id, chunk_id=-1, background_run_number=None, force=Tr
 
     if result:
         if chunk_id != -1:
-            print('\n\n NOW ANALYZING ONLY CHUNK: ',chunk_id,'\n\n')
+            print(f'\n\n Now analyzing only CHUNK:{Fore.LIGHTGREEN_EX}',chunk_id,f'{Style.RESET_ALL}\n\n')
             result = famed_obj.find_islands(chunk_id,force=force)
             if result:
                 famed_obj.make_chunk_plots(chunk_id)
@@ -100,7 +113,7 @@ def CHUNK(catalog_id, star_id, chunk_id=-1, background_run_number=None, force=Tr
             pdf = PdfPages(famed_obj.star_dir/famed_obj.cp.figs_subdir/(famed_obj.catalog_id+famed_obj.star_id+'_'+famed_obj.cp.isla_subdir+'_all_CHUNK.pdf'))
             
             for chunk in chunks[::-1]:
-                print('\n\n NOW ANALYZING CHUNK: ',chunk,'\n\n')
+                print(f'\n\n Now analyzing CHUNK:{Fore.LIGHTGREEN_EX}',chunk,f'{Style.RESET_ALL}\n\n')
 
                 result = famed_obj.find_islands(chunk,force=force)
                 if result:
@@ -135,6 +148,8 @@ def COMPLETE(catalog_id, star_id, chunk_id=-1, background_run_number=None, prior
         result = famed_obj.prepare_results(chunk_id)
         famed_obj.make_complete_plots(chunk_id)
 
+    famed_obj.concatenate_results()
+    
     return famed_obj
 
 

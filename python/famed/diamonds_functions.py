@@ -3,7 +3,7 @@ import os
 import subprocess
 
 from . import asteroseismic_functions as astero
-from . import background as bkg
+from . import background_functions as bkg
 
 __all__ = ['write_uniform_prior',
            'write_data_range',
@@ -69,9 +69,18 @@ def run_background(catalog_id, star_id, subdir, model_name, diamonds_path, prior
     star_dir = background_results_dir/(catalog_id + star_id)
 
     # Create subdirectories for each run, if not already present
-    n_runs = len(subdir)    
+
+    if isinstance(subdir,str):
+        n_runs = 1
+    else:
+        n_runs = len(subdir)    
+    
     for i in range(0, n_runs):
-        directory = star_dir/str(subdir[i])
+        if n_runs == 1:
+            directory = star_dir/subdir
+        else:
+            directory = star_dir/str(subdir[i])
+        
         os.makedirs(directory, exist_ok=True)
 
         # Clean the current subdirectory content if requested and there is at least one file already present
@@ -87,29 +96,38 @@ def run_background(catalog_id, star_id, subdir, model_name, diamonds_path, prior
 
     output_err_filename = catalog_id + star_id + '_bkg.out'
 
-    filename_subdir =  catalog_id + star_id + '_subdir.txt'
-    with open(filename_subdir,'w') as f:
-        for subdir_run in subdir:
-            f.write('{}\n'.format(subdir_run))
+    if n_runs == 1:
+        command = './background {} {} {} {} {} {} {} {}'.format(catalog_id,star_id,subdir,model_name,prior_filename,low_threshold,high_threshold,pca_flag)
+        process = subprocess.run(command,shell=True,stdout=open(output_err_filename,'w'),stderr=subprocess.STDOUT)
+    else:
+        filename_subdir =  catalog_id + star_id + '_subdir.txt'
+        with open(filename_subdir,'w') as f:
+            for subdir_run in subdir:
+                f.write('{}\n'.format(subdir_run))
 
-    filename_model_name =  catalog_id + star_id + '_model_names.txt'
-    with open(filename_model_name,'w') as f:
-        for model_name_run in model_name:
-            f.write('{}\n'.format(model_name_run))
+        filename_model_name =  catalog_id + star_id + '_model_names.txt'
+        with open(filename_model_name,'w') as f:
+            for model_name_run in model_name:
+                f.write('{}\n'.format(model_name_run))
 
-    command = 'parallel ./background ::: {} ::: {} :::: {} ::::+ {} ::: {} ::: {} ::: {} ::: {}'.format(catalog_id,star_id,filename_subdir,filename_model_name,prior_filename,low_threshold,high_threshold,pca_flag)
-    process = subprocess.run(command,shell=True,stdout=open(output_err_filename,'w'),stderr=subprocess.STDOUT)
-    os.remove(filename_subdir)
-    os.remove(filename_model_name)
+        command = 'parallel ./background ::: {} ::: {} :::: {} ::::+ {} ::: {} ::: {} ::: {} ::: {}'.format(catalog_id,star_id,filename_subdir,filename_model_name,prior_filename,low_threshold,high_threshold,pca_flag)
+        process = subprocess.run(command,shell=True,stdout=open(output_err_filename,'w'),stderr=subprocess.STDOUT)
+        os.remove(filename_subdir)
+        os.remove(filename_model_name)
    
     if process.returncode==0:
         os.remove(output_err_filename) 
+    
     os.chdir(cwd)
-    flag_computation_completed = np.zeros(len(subdir),dtype='int')
+    flag_computation_completed = np.zeros(n_runs,dtype='int')
 
-    for i in range(0, len(subdir)):
-        if os.path.isfile(star_dir/str(subdir[i])/'background_parameterSummary.txt'):
-            flag_computation_completed[i] = 1
+    if n_runs == 1:
+        if os.path.isfile(star_dir/subdir/'background_parameterSummary.txt'):
+            flag_computation_completed[0] = 1
+    else:
+        for i in range(0, n_runs):
+            if os.path.isfile(star_dir/str(subdir[i])/'background_parameterSummary.txt'):
+                flag_computation_completed[i] = 1
 
     return flag_computation_completed
 
@@ -264,7 +282,7 @@ def set_peakbagging(catalog_id, star_id, bgp, diamonds_path, background_data_dir
         # narrower frequency region centered around nuMax
         numax = bg_par[len(bg_par)-2]
         sig_env = bg_par[len(bg_par)-1]
-        dnu = astero.compute_scaling_dnu(numax, numax_threshold, numax_coeff_low, numax_coeff_high, numax_exponent_low, numax_exponent_high)
+        dnu = astero.compute_dnu_scaling(numax, numax_threshold, numax_coeff_low, numax_coeff_high, numax_exponent_low, numax_exponent_high)
 
         if dnu <= dnu_cl2:
             if dnu <= dnu_agb:

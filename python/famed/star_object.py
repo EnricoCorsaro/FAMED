@@ -1,5 +1,6 @@
 import numpy as np
 import subprocess
+import warnings
 from scipy.interpolate import interp1d
 from scipy.optimize import curve_fit
 from pathlib import Path
@@ -11,7 +12,7 @@ from .utils import *
 from . import diamonds_functions as diamonds
 from . import asteroseismic_functions as astero
 
-__all__ = ['FamedStar',]
+__all__ = ['FamedStar']
 
 class FamedStar(object):
     """
@@ -32,6 +33,8 @@ class FamedStar(object):
         the background fit. 
 
     """
+    # Ignore this specific UserWarning
+    warnings.filterwarnings("ignore", message=".*contained no data and will not be counted.*")
 
     def __init__(self, catalog_id, star_id, teff=None, background_run_number=None, background_fit=False):
         self.catalog_id = catalog_id
@@ -46,7 +49,6 @@ class FamedStar(object):
         if background_run_number:
             self.cp.background_run_number = background_run_number
 
-        # Read in the fitted background parameters
         if self.cp.background_data_dir == '-99':
             self.cp.background_data_dir = self.cp.diamonds_path/'Background'/'data'
         else:
@@ -62,6 +64,7 @@ class FamedStar(object):
         if self.cp.external_background_results_dir != '-99':
             self.cp.external_background_results_dir = Path(self.cp.external_background_results_dir)
  
+        # Read in the fitted background parameters
         if background_fit == False:
             self.bgp = diamonds.get_background(self.catalog_id, self.star_id, self.cp.background_results_dir, self.cp.background_run_number, self.cp.external_background_results_dir, self.cp.external_background_filename_suffix)
 
@@ -102,8 +105,8 @@ class FamedStar(object):
 
         # Autocorrelate the ASEF
         freqbin = par_hist[1] - par_hist[0]
-        dnu_range_bins = round((top_dnu-bottom_dnu)/freqbin)+1
-        bottom_dnu_bins = round(bottom_dnu/freqbin)
+        dnu_range_bins = np.round((top_dnu-bottom_dnu)/freqbin)+1
+        bottom_dnu_bins = np.round(bottom_dnu/freqbin)
         lag = np.arange(dnu_range_bins, dtype='int') + bottom_dnu_bins
         lag = lag.astype(int)
         temp = asef_hist-np.mean(asef_hist)
@@ -126,11 +129,15 @@ class FamedStar(object):
             x = interpolated_dnu
             y = interpolated_acf**2
             coeff,cov = curve_fit(gaussian_func,x,y,p0=[max(y),acf_dnu,acf_dnu/10,min(y),0,0])
-            acf_dnu = coeff[1]
+            # acf_dnu = coeff[1]
+            err = np.sqrt(np.diag(cov))
+            # acf_dnu_sig = err[1]
         else:
             acf_dnu = scaling_dnu
+            coeff = [0,acf_dnu,0,0,0,0]
+            err = [0,0,0,0,0,0]
 
-        return acf_dnu, interpolated_dnu, interpolated_acf
+        return coeff, err, interpolated_dnu, interpolated_acf
 
 
     def compute_asef(self, param, distr, n_bins=100):

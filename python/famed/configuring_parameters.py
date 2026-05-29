@@ -75,6 +75,9 @@ class ConfiguringParameters(object):
         # Set DIAMONDS parameters for different modalities
         diamonds = params['DIAMONDS']
         
+        self.dp_bkg = dict()
+        for key in diamonds['bkg']:
+            self.dp_bkg[key] = diamonds['bkg'][key]
         self.dp_isla = dict()
         for key in diamonds['isla']:
             self.dp_isla[key] = diamonds['isla'][key]
@@ -85,5 +88,11 @@ class ConfiguringParameters(object):
         for key in diamonds['slid']:
             self.dp_slid[key] = diamonds['slid'][key]
 
-            
-
+        # Set BACKGROUND parameters for different background models
+        background = params['BACKGROUND'] 
+        self.bkg_model_names = dict()
+        for key in background['model_names']:
+            self.bkg_model_names[key] = background['model_names'][key]
+        self.bkg_subdir_names = dict()
+        for key in background['subdir_names']:
+            self.bkg_subdir_names[key] = background['subdir_names'][key]
