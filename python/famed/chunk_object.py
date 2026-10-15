@@ -346,8 +346,8 @@ class Chunk(FamedStar):
 
         if self.cp.print_on_screen:
             print(' ------------------------------------------------------------------')
-            print(f' Parameter range of the chunk (uHz): {Fore.LIGHTCYAN_EX}[{min(par0):.2f}, {max(par0):.2f}]{Style.RESET_ALL}')
-            print(f' Total PSD frequency range to inspect (uHz): {Fore.LIGHTCYAN_EX}[{min(freq):.2f}, {max(freq):.2f}]{Style.RESET_ALL}')
+            print(f' Frequency parameter range of the chunk (uHz): [{Fore.LIGHTCYAN_EX}{min(par0):.2f}{Style.RESET_ALL}, {Fore.LIGHTCYAN_EX}{max(par0):.2f}{Style.RESET_ALL}]')
+            print(f' Total PSD frequency range to inspect (uHz): [{Fore.LIGHTCYAN_EX}{min(freq):.2f}{Style.RESET_ALL}, {Fore.LIGHTCYAN_EX}{max(freq):.2f}{Style.RESET_ALL}]')
             print(' ------------------------------------------------------------------\n')
 
         # Load the information available from the global fit
@@ -636,7 +636,7 @@ class Chunk(FamedStar):
 
                     if len(tmp_previous_radial) > 0:
                         if self.cp.print_on_screen:
-                            print('\n Resuming l=0 frequency from previous chunk...\n')
+                            print(f'\n {Fore.LIGHTCYAN_EX}Resuming l=0 frequency from previous chunk...{Style.RESET_ALL}\n')
                     
                         freq_previous_radial = freq_previous_chunk[tmp_previous_radial]
                         freq_sig_previous_radial = freq_sig_previous_chunk[tmp_previous_radial]
@@ -677,7 +677,7 @@ class Chunk(FamedStar):
                         
                                 if len(tmp_previous_radial) > 0:
                                     if self.cp.print_on_screen:
-                                        print('\n Resuming l=0 frequency from second previous chunk...\n')
+                                        print(f'\n {Fore.LIGHTYELLOW_EX}Resuming l=0 frequency from second previous chunk...{Style.RESET_ALL}\n')
                                 
                                     freq_previous_radial = freq_previous_chunk[tmp_previous_radial]
                                     freq_sig_previous_radial = freq_sig_previous_chunk[tmp_previous_radial]
@@ -720,7 +720,7 @@ class Chunk(FamedStar):
 
                     if len(tmp_next_radial) > 0:
                         if self.cp.print_on_screen:
-                            print('\n Resuming l=0 frequency from next chunk...\n')
+                            print(f'\n {Fore.LIGHTCYAN_EX}Resuming l=0 frequency from next chunk...{Style.RESET_ALL}\n')
 
                         freq_next_radial = freq_next_chunk[tmp_next_radial]
                         freq_sig_next_radial = freq_sig_next_chunk[tmp_next_radial] 
@@ -761,7 +761,7 @@ class Chunk(FamedStar):
                         
                                 if len(tmp_next_radial) > 0:
                                     if self.cp.print_on_screen:
-                                        print('\n Resuming l=0 frequency from second next chunk...\n')
+                                        print(f'\n {Fore.LIGHTYELLOW_EX}Resuming l=0 frequency from second next chunk...{Style.RESET_ALL}\n')
 
                                     freq_next_radial = freq_next_chunk[tmp_next_radial]
                                     freq_sig_next_radial = freq_sig_next_chunk[tmp_next_radial]
@@ -834,7 +834,7 @@ class Chunk(FamedStar):
                 upper_limit_freq_radial = self.cp.upper_limit_freq_radial
     
             if self.cp.print_on_screen:
-                print(' Upper limit frequency for l=0: {:.3f}  uHz'.format(upper_limit_freq_radial))
+                print(f' Upper limit frequency for l=0: {Fore.LIGHTGREEN_EX}{upper_limit_freq_radial:.3f} uHz{Style.RESET_ALL}')
 
             additional_freq_sig_radial = 0.
             if flag_previous_radial_mode_found != 0:
@@ -1128,7 +1128,7 @@ class Chunk(FamedStar):
                 tmp_freq_range = np.where((freq < upper_bound_quadrupole) & (freq >= lower_bound_quadrupole))[0]
                 tmp_hist_range = np.where((par_hist < upper_bound_quadrupole) & (par_hist >= lower_bound_quadrupole))[0]
                 if len(tmp_range) == 0:
-                    print(' Not enough sampling points in the specified frequency range for l=2. Quitting program.')
+                    print(f' {Fore.LIGHTRED_EX}Not enough sampling points in the specified frequency range for l=2. Quitting program.{Style.RESET_ALL}')
                     return False
          
                 par0_range = par0[tmp_range]
@@ -1144,7 +1144,7 @@ class Chunk(FamedStar):
                 tmp_freq_range = np.where((freq < upper_bound_radial) & (freq >= lower_bound_radial))[0]
                 tmp_hist_range = np.where((par_hist < upper_bound_radial) & (par_hist >= lower_bound_radial))[0]
                 if len(tmp_range) == 0:
-                    print(' Not enough sampling points in the specified frequency range for l=0. Quitting program.')
+                    print(f' {Fore.LIGHTRED_EX}Not enough sampling points in the specified frequency range for l=0. Quitting program.{Style.RESET_ALL}')
                     return False
 
                 iteration = 0
@@ -1156,7 +1156,7 @@ class Chunk(FamedStar):
                         upper_bound_radial = range_maximum[iteration%2,best_radial_index]
                         tmp_hist_range = np.where((par_hist <= upper_bound_radial) & (par_hist >= lower_bound_radial))[0]
                     else:
-                        print(' Not enough bins in the specified ASEF range for l=0. Quitting program.')
+                        print(f' {Fore.LIGHTRED_EX}Not enough bins in the specified ASEF range for l=0. Quitting program.{Style.RESET_ALL}')
                         return False
                     iteration +=1
 
@@ -1338,7 +1338,7 @@ class Chunk(FamedStar):
             low_cut_frequency = self.cp.low_cut_frequency
 
         if self.cp.print_on_screen:
-            print(' Lower limit for chunk frequency range: {:.3f} uHz\n'.format(low_cut_frequency))
+            print(f' Lower limit for chunk frequency range: {Fore.LIGHTGREEN_EX}{low_cut_frequency:.3f} uHz{Style.RESET_ALL}\n')
 
         # Now check that the previous order l=0 frequency was not selected as a potential dipole mode by the ASEF.
         # If it is selected, then remove it from the sample of identified frequencies.
@@ -1485,7 +1485,7 @@ class Chunk(FamedStar):
             fwhm_radial_fit = np.median(fwhm_radial_fit_array)
     
             if self.cp.print_on_screen:
-                print(' FWHM (l=0) = {:.3f} uHz \n'.format(fwhm_radial_fit))
+                print(f' FWHM ({Fore.LIGHTYELLOW_EX}l=0{Style.RESET_ALL}) = {Fore.LIGHTGREEN_EX}{fwhm_radial_fit:.3f} uHz{Style.RESET_ALL}\n')
 
 
         # Define a detection probability array for each frequency peak. Set it to -99, meaning all
@@ -1611,7 +1611,7 @@ class Chunk(FamedStar):
                 if len(tested_peak_indices) > 0:
                     if self.cp.print_on_screen:
                         print('\n ---------------------------------------------')
-                        print(' Peak Detection Test for l=2,0 pair.' )
+                        print(f' {Fore.LIGHTYELLOW_EX}Peak Detection Test for l=2,0 pair.{Style.RESET_ALL}' )
 
                     if flag_run_test > 0:
                         p_BA = np.zeros((self.cp.n_peak_test,len(tested_peak_indices)))
@@ -1626,7 +1626,7 @@ class Chunk(FamedStar):
                             flag_computation_completed = diamonds.run_peakbagging(self.catalog_id,self.star_id,peakbagging_parameters,1,0,0, self.cp.dp_pb, self.cp.diamonds_path, self.cp.n_threads, self.cp.prior_filename)
                     
                             if self.cp.print_on_screen:
-                                print(' Iteration #{} completed.'.format(k))
+                                print(f' Iteration {Fore.LIGHTCYAN_EX}{k}{Style.RESET_ALL} completed.')
                     
                             for i in range(0,len(tested_peak_indices)):
                                 ln_evidA = np.loadtxt(test_dirs[0,tested_peak_indices[i]]+'/peakbagging_evidenceInformation.txt',usecols=(0,))
@@ -1662,14 +1662,14 @@ class Chunk(FamedStar):
                         max_p_BA = round(max(p_BA),3)
 
                         if self.cp.print_on_screen:
-                            print('\n Peak detection test for l={} at {:.2f} uHz'.format(angular_degree_quadrupole_radial[tested_peak_indices[i]],freq1[quadrupole_radial_index[tested_peak_indices[i]]]))
-                            print(' P (One Lorentzian vs Only Background): {} \n'.format(max_p_BA))
+                            print(f'\n Peak detection test for {Fore.LIGHTYELLOW_EX}l={angular_degree_quadrupole_radial[tested_peak_indices[i]]}{Style.RESET_ALL} at {Fore.LIGHTGREEN_EX}{freq1[quadrupole_radial_index[tested_peak_indices[i]]]:.2f} uHz{Style.RESET_ALL}')
+                            print(f' P (One Lorentzian vs Only Background): {Fore.LIGHTMAGENTA_EX}{max_p_BA}{Style.RESET_ALL} \n')
                            
                         detection_probability[quadrupole_radial_index[tested_peak_indices[i]]] = max_p_BA
             
 
                     if self.cp.print_on_screen:
-                        print(' Peak Detection Test for l=2,0 pair Completed.' )
+                        print(f' {Fore.LIGHTGREEN_EX}Peak Detection Test for l=2,0 pair completed.{Style.RESET_ALL}')
                         print(' ---------------------------------------------\n')
             else:
                 # This is the case of MS and early SG stars.
@@ -1703,7 +1703,7 @@ class Chunk(FamedStar):
                     
                     if self.cp.print_on_screen:
                         print('\n ----------------------------------------------------------')
-                        print(' Peak Detection and Blending Test for l=2,0 pair.' )
+                        print(f' {Fore.LIGHTYELLOW_EX}Peak Detection and Blending Test for l=2,0 pair.{Style.RESET_ALL}' )
 
                     if not os.path.isfile(probability_filename):
                         # Set up priors for the peak test profile
@@ -1752,7 +1752,7 @@ class Chunk(FamedStar):
                             flag_computation_completed = diamonds.run_peakbagging(self.catalog_id,self.star_id,peakbagging_parameters,1,0,0,  self.cp.dp_pb, self.cp.diamonds_path, self.cp.n_threads, self.cp.prior_filename)
                     
                             if self.cp.print_on_screen:
-                                print(' Iteration #{} completed.'.format(k))
+                                print(f' Iteration {Fore.LIGHTCYAN_EX}{k}{Style.RESET_ALL} completed.')
                     
                             ln_evidA = np.loadtxt(test_dirA/'peakbagging_evidenceInformation.txt', usecols=(0,))
                             ln_evidB = np.loadtxt(test_dirB/'peakbagging_evidenceInformation.txt',usecols=(0,))
@@ -1820,10 +1820,10 @@ class Chunk(FamedStar):
                     max_p_DB = round(max(p_DB),3)
 
                     if self.cp.print_on_screen:
-                        print('\n Peak detection test for l=2,0 duplet at {:.2f} + {:.2f} uHz\n'.format(freq1[quadrupole_index],freq1[radial_index]))
-                        print(' P (One Lorentzian vs Only Background): ',max_p_BA)
-                        print(' P (Two Lorentzians vs Only Background): ',max_p_DA)
-                        print(' P (Two Lorentzians vs One Lorentzian): ',max_p_DB)
+                        print(f'\n Peak detection test for l=2,0 duplet at {Fore.LIGHTYELLOW_EX}{freq1[quadrupole_index]:.2f}{Style.RESET_ALL} + {Fore.LIGHTYELLOW_EX}{freq1[radial_index]:.2f} uHz{Style.RESET_ALL}\n')
+                        print(f' P (One Lorentzian vs Only Background): {Fore.LIGHTMAGENTA_EX}{max_p_BA}{Style.RESET_ALL}')
+                        print(f' P (Two Lorentzians vs Only Background): {Fore.LIGHTMAGENTA_EX}{max_p_DA}{Style.RESET_ALL}')
+                        print(f' P (Two Lorentzians vs One Lorentzian): {Fore.LIGHTMAGENTA_EX}{max_p_DB}{Style.RESET_ALL}')
                         print('\n')
 
                     if max_p_DB > 0.5:
@@ -1847,7 +1847,7 @@ class Chunk(FamedStar):
                             detection_probability[detected_index+quadrupole_index] = max_p_BA
                 
                     if self.cp.print_on_screen:
-                        print(' Peak Detection and Blending Test for l=2,0 pair Completed.') 
+                        print(f' {Fore.LIGHTGREEN_EX}Peak Detection and Blending Test for l=2,0 pair completed.{Style.RESET_ALL}') 
                         print(' ----------------------------------------------------------\n')
                         
 
@@ -2007,7 +2007,7 @@ class Chunk(FamedStar):
                 if len(tested_peak_indices) > 0:
                     if self.cp.print_on_screen:
                         print('\n --------------------------------------------------------')
-                        print(' Peak Detection Test for candidate l=1 mode(s).')
+                        print(f' {Fore.LIGHTYELLOW_EX}Peak Detection Test for candidate l=1 mode(s).{Style.RESET_ALL}')
  
                     if flag_run_test > 0:
                         if self.cp.print_on_screen:
@@ -2030,7 +2030,7 @@ class Chunk(FamedStar):
                             flag_computation_completed = diamonds.run_peakbagging(self.catalog_id,self.star_id,peakbagging_parameters,1,0,0, self.cp.dp_pb, self.cp.diamonds_path, self.cp.n_threads, self.cp.prior_filename)
                 
                             if self.cp.print_on_screen:
-                                print(' Iteration #{} completed.'.format(k))
+                                print(f' Iteration {Fore.LIGHTCYAN_EX}{k}{Style.RESET_ALL} completed.')
  
                             for i in range (0, len(dipole_indices[tested_peak_indices])):
                                 # Compute the estimate for FWHM from model B.
@@ -2121,16 +2121,16 @@ class Chunk(FamedStar):
                                 detection_probability[dipole_indices[tested_peak_indices[i]]] = max_p_BA
 
                         if self.cp.print_on_screen:
-                            print('\n Peak detection test for frequency peak #{} at {:.2f} uHz'.format(tested_peak_indices[i],freq1[dipole_indices[tested_peak_indices[i]]]))
-                            print(' P (Lorentzian vs Only Background): {}'.format(max_p_BA))
+                            print(f'\n Peak detection test for frequency peak #{Fore.LIGHTCYAN_EX}{tested_peak_indices[i]}{Style.RESET_ALL} at {Fore.LIGHTGREEN_EX}{freq1[dipole_indices[tested_peak_indices[i]]]:.2f} uHz{Style.RESET_ALL}')
+                            print(f' P (Lorentzian vs Only Background): {Fore.LIGHTMAGENTA_EX}{max_p_BA}{Style.RESET_ALL}')
                             
                             if best_dnu < self.cp.dnu_rg:
-                                print(' P (Sinc^2 vs Only Background): '.format(max_p_CA))
-                                print(' P (Sinc^2 vs Lorentzian): '.format(max_p_CB))
+                                print(f' P (Sinc^2 vs Only Background): {Fore.LIGHTMAGENTA_EX}{max_p_CA}{Style.RESET_ALL}')
+                                print(f' P (Sinc^2 vs Lorentzian): {Fore.LIGHTMAGENTA_EX}{max_p_CB}{Style.RESET_ALL}')
                             print('\n')
             
                     if self.cp.print_on_screen:
-                        print(' Peak Detection Test for candidate l=1 mode(s) completed.') 
+                        print(f' {Fore.LIGHTGREEN_EX}Peak Detection Test for candidate l=1 mode(s) completed.{Style.RESET_ALL}') 
                         print(' --------------------------------------------------------\n')
                     
                 # -------------------------------------------------------------
@@ -2260,7 +2260,7 @@ class Chunk(FamedStar):
 
                         if self.cp.print_on_screen:
                             print('\n ---------------------------------------------')
-                            print(' Peak Rotation Test for l=1 mode(s).' )
+                            print(f' {Fore.LIGHTYELLOW_EX}Peak Rotation Test for l=1 mode(s).{Style.RESET_ALL}' )
             
                         if flag_run_test > 0:
                             if self.cp.print_on_screen:
@@ -2290,7 +2290,7 @@ class Chunk(FamedStar):
                                 flag_computation_completed = diamonds.run_peakbagging(self.catalog_id,self.star_id,peakbagging_parameters,1,0,0,self.cp.dp_pb, self.cp.diamonds_path, self.cp.n_threads, self.cp.prior_filename)
                     
                                 if self.cp.print_on_screen:
-                                    print,' Iteration #{} completed.'.format(k) 
+                                    print(f' Iteration {Fore.LIGHTCYAN_EX}{k}{Style.RESET_ALL} completed.') 
                                        
                                 for j in range(0, len(detected_dipole_indices)):
                                     # Make sure that the given peak has been tested.
@@ -2406,16 +2406,16 @@ class Chunk(FamedStar):
                                 rotation_probability[detected_dipole_indices[j]] = max_p_FE
                     
                                 if self.cp.print_on_screen:
-                                    print('\n Peak rotation and duplet test for frequency peak #{} at {:.2f} uHz'.format(detected_dipole_indices[j],freq1[detected_dipole_indices[j]]))
-                                    print(' P (Rotation vs No rotation): {}'.format(max_p_FE))
+                                    print(f'\n Peak rotation and duplet test for frequency peak #{Fore.LIGHTCYAN_EX}{detected_dipole_indices[j]}{Style.RESET_ALL} at {Fore.LIGHTGREEN_EX}{freq1[detected_dipole_indices[j]]:.2f} uHz{Style.RESET_ALL}')
+                                    print(f' P (Rotation vs No rotation): {Fore.LIGHTMAGENTA_EX}{max_p_FE}{Style.RESET_ALL}')
                     
                                     if best_dnu < self.cp.dnu_rg:
-                                        print(' P (Duplet vs No Rotation): {}'.format(max_p_GE))
-                                        print(' P (Duplet vs Rotation): {}'.format(max_p_GF))
+                                        print(f' P (Duplet vs No Rotation): {Fore.LIGHTMAGENTA_EX}{max_p_GE}{Style.RESET_ALL}')
+                                        print(f' P (Duplet vs Rotation): {Fore.LIGHTMAGENTA_EX}{max_p_GF}{Style.RESET_ALL}')
                                     print()
             
                         if self.cp.print_on_screen:
-                            print('\n Peak Rotation Test for l=1 mode(s) completed.')
+                            print(f'\n {Fore.LIGHTGREEN_EX}Peak Rotation Test for l=1 mode(s) completed.{Style.RESET_ALL}')
                             print(' ---------------------------------------------\n')
 
             
@@ -2424,7 +2424,7 @@ class Chunk(FamedStar):
                 else:
                     if self.cp.print_on_screen:
                         print('\n --------------------------------------------------------')
-                        print(' Peak Rotation Test Disabled.')
+                        print(f' {Fore.LIGHTRED_EX}Peak Rotation Test Disabled.{Style.RESET_ALL}')
                         print(' --------------------------------------------------------\n')
 
          
@@ -2536,7 +2536,7 @@ class Chunk(FamedStar):
                                 best_octupole_index = octupole_index
 
                         if self.cp.print_on_screen:
-                            print(' Maximum FWHM (candidate l=3) = {:.3f} uHz \n'.format(largest_octupole_fwhm))
+                            print(f' Maximum FWHM ({Fore.LIGHTYELLOW_EX}candidate l=3{Style.RESET_ALL}) = {Fore.LIGHTGREEN_EX}{largest_octupole_fwhm:.3f} uHz{Style.RESET_ALL} \n')
 
                         # Now proceed by performing the octupole mode test on the peak that has the largest FWHM if it has been detected.
                         peak_number = str(int(best_octupole_index))
@@ -3128,10 +3128,11 @@ class Chunk(FamedStar):
         # Print summary infomation of the run
         if self.cp.print_on_screen:
             if n_freq_final != 0:
-                print('\n Frequency     sig\t n\t l\t m')
+                print('\n Frequency [uHz]    sig\t\t n\t l\t m')
+                print(' ------------------------------------------------------')
                 for i in range(0, n_freq_final):
-                    print(' {:.4f}  {:10.4f}\t {:d}\t {:d}\t {:d} '.format(freq1_final[i],freq_sig1_final[i],order_number_final[i],angular_degree_final[i],azimuthal_number_final[i]))
-                print(' --------------------------------------------\n')
+                    print(f' {Fore.LIGHTGREEN_EX}{freq1_final[i]:.2f}{Style.RESET_ALL} {Fore.LIGHTGREEN_EX}{freq_sig1_final[i]:16.2f}{Style.RESET_ALL}\t {Fore.LIGHTMAGENTA_EX}{order_number_final[i]:d}{Style.RESET_ALL}\t {Fore.LIGHTYELLOW_EX}{angular_degree_final[i]:d}{Style.RESET_ALL}\t {Fore.LIGHTCYAN_EX}{azimuthal_number_final[i]:d}{Style.RESET_ALL} ')
+                print(' ------------------------------------------------------\n')
                     
 
         # Save final outputs
@@ -3206,7 +3207,7 @@ class Chunk(FamedStar):
         
         if chunk_number is not None:
             chunk_number = int(chunk_number)
-            print(' Making plot for chunk:',chunk_number)
+            print(f' Making plot for CHUNK {Fore.LIGHTGREEN_EX}{chunk_number}{Style.RESET_ALL}')
             famed_plots.chunk_plot(self,chunk_number)
             
             if self.cp.save_png:

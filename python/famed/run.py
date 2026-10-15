@@ -105,22 +105,22 @@ def CHUNK(catalog_id, star_id, chunk_id=-1, background_run_number=None, force=Tr
             snr,chunks=result
             chunks = chunks[np.argsort(snr)]
             snr = snr[np.argsort(snr)]
-            print(' Sorted chunks:')
+            print(' Sorted chunks:\n #, SNR')
             
             for i in range(0,len(snr))[::-1]:
-                print(chunks[i],snr[i])
+                print(f' {Fore.LIGHTGREEN_EX}{chunks[i]}{Style.RESET_ALL}, {Fore.LIGHTRED_EX}{snr[i]}{Style.RESET_ALL}')
             
             pdf = PdfPages(famed_obj.star_dir/famed_obj.cp.figs_subdir/(famed_obj.catalog_id+famed_obj.star_id+'_'+famed_obj.cp.isla_subdir+'_all_CHUNK.pdf'))
             
             for chunk in chunks[::-1]:
-                print(f'\n\n Now analyzing CHUNK:{Fore.LIGHTGREEN_EX}',chunk,f'{Style.RESET_ALL}\n\n')
+                print(f'\n\n Now analyzing CHUNK {Fore.LIGHTGREEN_EX}{chunk}{Style.RESET_ALL}\n')
 
                 result = famed_obj.find_islands(chunk,force=force)
                 if result:
                     famed_obj.make_chunk_plots(chunk)
                     pdf.savefig()
                 else:
-                    print('CHUNK {} did not run.'.format(chunk))
+                    print(f'CHUNK {Fore.LIGHTRED_EX}{chunk}{Style.RESET_ALL} did not run.')
             pdf.close()
     
     if famed_obj.cp.plot_total_solution and chunk_id == -1:

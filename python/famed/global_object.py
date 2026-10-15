@@ -45,7 +45,7 @@ class Global(FamedStar):
 
         if self.cp.print_on_screen:
             print('-------------------------------------------------')
-            print(f' Performing GLOBAL modality for {Fore.LIGHTGREEN_EX}' + catalog_id + star_id + f'{Style.RESET_ALL}.')
+            print(f' Performing GLOBAL modality for {Fore.LIGHTGREEN_EX}{catalog_id + star_id}{Style.RESET_ALL}.')
             print('-------------------------------------------------')
 
         # Create output directories if not already present
@@ -215,11 +215,8 @@ class Global(FamedStar):
 
         if self.cp.print_on_screen:
             print(' ---------------------------------------------------')
-            print(' Parameter range (uHz): [',str(np.min(par0)),', ', str(np.max(par0)),']')
-            print(' ---------------------------------------------------\n')
-            print(' -------------------------------------------------')
-            print(' Minimum PSD frequency: ',str(np.min(freq)),' uHz')
-            print(' Maximum PSD frequency: ',str(np.max(freq)),' uHz')
+            print(' Inspected frequency-parameter range (uHz): [' + f'{Fore.LIGHTCYAN_EX}' + str(np.min(par0)) + f'{Style.RESET_ALL}' + ', ' + f'{Fore.LIGHTCYAN_EX}' + str(np.max(par0)) + f'{Style.RESET_ALL}' + ']')
+            print(' Total PSD frequency range (uHz): [' + f'{Fore.LIGHTCYAN_EX}' + str(np.min(freq)) + f'{Style.RESET_ALL}' + ', ' + f'{Fore.LIGHTCYAN_EX}' + str(np.max(freq)) + f'{Style.RESET_ALL}' + ']')
             print(' -------------------------------------------------\n')
 
         # Load the nuMax information
@@ -752,7 +749,7 @@ class Global(FamedStar):
                     self.bad_epsi = True
                     
                     if self.cp.print_on_screen and k==0:
-                        print(' Forcing an input central radial mode frequency: {} uHz\n'.format(radial_freq_reference))
+                        print(f' Forcing an input central radial mode frequency: {Fore.LIGHTGREEN_EX}{radial_freq_reference}{Style.RESET_ALL} uHz\n')
                 
                 radial_freq_reference_array[k] = radial_freq_reference
                 modulo_reference = radial_freq_reference%fit_dnu
@@ -940,9 +937,9 @@ class Global(FamedStar):
                         radial_freq_reference = radial_freq_reference2
 
         if self.cp.print_on_screen:
-            print('\n Epsilon values from the sliding fit: {}'.format(echelle_epsi_array))
-            print(' Final epsilon: {}'.format(median_echelle_epsi))
-            print(' The reference radial mode is at: {} uHz\n'.format(radial_freq_reference))
+            print(f'\n Epsilon values from the sliding fit: {Fore.LIGHTYELLOW_EX}{echelle_epsi_array}{Style.RESET_ALL}')
+            print(f' Final epsilon: {Fore.LIGHTMAGENTA_EX} {median_echelle_epsi}{Style.RESET_ALL}')
+            print(f' The reference radial mode is at: {Fore.LIGHTGREEN_EX}{radial_freq_reference} uHz\n{Style.RESET_ALL}')
 
         fit_epsi = median_echelle_epsi 
         fit_alpha = 0.        
@@ -959,7 +956,7 @@ class Global(FamedStar):
             angular_degree = np.zeros(n_freq,dtype='int')
 
             if self.cp.print_on_screen:
-                print(' Iteration: %s' % iterations)
+                print(f' Iteration: {Fore.LIGHTCYAN_EX}{iterations}{Style.RESET_ALL}')
 
             # Perform a first mode identification based on the ACF value of dnu.
 
@@ -1037,7 +1034,7 @@ class Global(FamedStar):
 
                 if self.cp.print_on_screen:
                     if len(good_freq_index_radial) < n_radial:
-                        print(' Returning fewer frequencies than input for l=0. Input: {},  Actual: {}'.format(n_radial,len(good_freq_index_radial)))
+                        print(f' Returning fewer frequencies than input for l=0. Input: {Fore.LIGHTYELLOW_EX}{n_radial}{Style.RESET_ALL}, Actual: {Fore.LIGHTGREEN_EX}{len(good_freq_index_radial)}{Style.RESET_ALL}')
 
                 freq1_radial = freq1_radial[good_freq_index_radial]
                 freq1_radial_org = freq1_radial_org[good_freq_index_radial]
@@ -1147,7 +1144,7 @@ class Global(FamedStar):
                 best_epsi = fit_epsi
                 best_alpha = self.cp.alpha_radial_universal
                 if self.cp.print_on_screen:
-                    print(' Not enough radial mode frequencies to perform an asymptotic fit.\n')
+                    print(f' {Fore.LIGHTRED_EX}Not enough radial mode frequencies to perform an asymptotic fit.{Style.RESET_ALL}\n')
                     
         # Save asymptotic radial mode frequencies
 
@@ -1239,6 +1236,14 @@ class Global(FamedStar):
             f.write('# n, l, frequency (uHz), 1-sigma frequency (uHz), ASEF maximum (iterations), FWHM from predictions (uHz)\n')
             for i in range(0,n_freq):
                 f.write('{:<3d} {:>2d} {:>12.5f} {:>12.5f} {:>7d} {:>12.5f}\n'.format(order_number[i],angular_degree[i],freq1_final[i],freq_sig1_final[i],int(asef_maximum_final[i]),linewidth[i]))
+
+        if self.cp.print_on_screen:
+            print('\n Frequency [uHz]    sig\t\t n\t l')
+            print(' ---------------------------------------------')
+            for i in range(0,n_freq):
+                print(f' {Fore.LIGHTGREEN_EX}{freq1_final[i]:.2f}{Style.RESET_ALL} {Fore.LIGHTGREEN_EX}{freq_sig1_final[i]:16.2f}{Style.RESET_ALL}\t {Fore.LIGHTMAGENTA_EX}{order_number[i]:d}{Style.RESET_ALL}\t {Fore.LIGHTYELLOW_EX}{angular_degree[i]:d}{Style.RESET_ALL}')
+            print(' ---------------------------------------------\n')
+
 
         # Save some quantities as object attributes.
 
