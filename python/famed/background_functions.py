@@ -43,7 +43,7 @@ __all__ = ['read_light_curve',
            'extract_priors_nogaussian']
 
 
-def read_light_curve(catalog_id,star_id,light_curve_dir=None):
+def read_light_curve(catalog_id, star_id, light_curve_dir = None, print_on_screen = True):
     """
     Routine to read an input light curve data file. The input file can be in one of the formats:
     csv, fits, txt
@@ -58,6 +58,8 @@ def read_light_curve(catalog_id,star_id,light_curve_dir=None):
     filtered_files = list(filter(lambda x : star_id in x, all_files))
     flag_lightcurve = False
 
+    length = -99.0
+
     if len(filtered_files) > 0:
         flag_lightcurve = True
         light_curve_filename = filtered_files[0]
@@ -70,7 +72,7 @@ def read_light_curve(catalog_id,star_id,light_curve_dir=None):
             raise Exception (f" {Fore.LIGHTRED_EX}Invalid file format, choose one in {', '.join(accepted_file_extension)}{Style.RESET_ALL}")
 
         if (file_extension == '.txt'):
-            time, flux = np.loadtxt(light_curve_dir + '/' + light_curve_filename)
+            time, flux = np.loadtxt(light_curve_dir + '/' + light_curve_filename,unpack=True)
 
         if (file_extension == '.csv'):
             time, flux = np.loadtxt(light_curve_dir + '/' + light_curve_filename,delimiter=',',usecols=(0,1),unpack=True)
@@ -80,6 +82,17 @@ def read_light_curve(catalog_id,star_id,light_curve_dir=None):
             data = fits.open(light_curve_dir + '/' + light_curve_filename)[0].data.T
             time = data[0]
             flux = data[1]
+
+        # Force a specific time length
+        #tmp = np.where(time-time[0] <= 365.)[0]
+        #tmp = np.where(time-time[0] <= 90.)[0]
+        #tmp = np.where(time-time[0] <= 30.)[0]
+        #time = time[tmp]
+        #flux = flux[tmp]
+        length = time[len(time)-1]-time[0]
+
+        if print_on_screen:
+            print(f" The lightcurve spans a total of {Fore.LIGHTCYAN_EX}{length:.1f}{Style.RESET_ALL} days.\n")
 
         # MAST lightcurve format
 #        with light_curve_filename as f :
@@ -98,7 +111,7 @@ def read_light_curve(catalog_id,star_id,light_curve_dir=None):
         time = []
         flux = []
     
-    return time, flux, flag_lightcurve
+    return time, flux, flag_lightcurve, length
 
 
 def compute_lomb_scargle(t, s, freq=None, renormalise=False, normalisation='psd', return_frequency_vector=False, method="fast"): 
@@ -313,7 +326,11 @@ def compute_dnu_acf(freq,psd,numax,sigma_envelope,psd_range_width,upper_dnu_rang
     max_index = np.argmax(y)
     best_dnu = interpolated_dnu[max_index]
 
-    coeff,cov = curve_fit(gaussian_func, x, y, p0=[max(y), best_dnu, dnu_guess/10, 0, 0, 0])
+    # Bounds
+    lower_bounds = [0, best_dnu*0.8, dnu_guess*0.001, -np.inf, -np.inf, -np.inf]
+    upper_bounds = [max(y)*1.05, best_dnu*1.2, dnu_guess*0.3, np.inf, np.inf, np.inf]
+    
+    coeff,cov = curve_fit(gaussian_func, x, y, p0=[max(y), best_dnu, dnu_guess/10, 0, 0, 0], bounds=(lower_bounds, upper_bounds))
     err = np.sqrt(np.diag(cov))
 
     return coeff, err, best_dnu, interpolated_dnu, interpolated_acf
@@ -560,13 +577,13 @@ def get_background_params(catalog_id,star_id,results_dir):
 
     else:
         params,lowerpar,upperpar = np.loadtxt(results_dir + prefix + 'parameterSummary.txt',unpack=True,usecols=(1,4,5))   # Median value of the free parameter
-        lower_error = params - lowerpar
-        upper_error = upperpar - params
+        lower_error = np.abs(params - lowerpar)
+        upper_error = np.abs(upperpar - params)
 
     return params,lower_error,upper_error
 
 
-def prepare_background_data(catalog_id,star_id,root_path=None,subdir=None,lc_chunk_length=0.):
+def prepare_background_data(catalog_id,star_id,root_path=None,subdir=None,lc_chunk_length=0.,print_on_screen=True):
     """
     Routine to prepare a full PSD and an averaged PSD (if required) from an input light curve in flux.
 
@@ -589,7 +606,7 @@ def prepare_background_data(catalog_id,star_id,root_path=None,subdir=None,lc_chu
     psd_filename_full = data_dir + catalog_id + star_id + '.txt'
     psd_filename_avg = data_dir + catalog_id + star_id + '_avg.txt'
    
-    time, flux, lightcurve_flag = read_light_curve(catalog_id,star_id,lc_dir)
+    time, flux, lightcurve_flag, length = read_light_curve(catalog_id,star_id,lc_dir,print_on_screen=print_on_screen)
 
     if lightcurve_flag:
         if not os.path.isfile(psd_filename_full): 
@@ -602,7 +619,7 @@ def prepare_background_data(catalog_id,star_id,root_path=None,subdir=None,lc_chu
         # Compute an averaged PSD only if at least 2 chunks are available
         
         max_timespan = time[len(time)-1]-time[0]   # in days
-    
+
         if (lc_chunk_length > 0) & (max_timespan >= 2*lc_chunk_length):
             freq_avg, psd_avg, n_lc_chunks = compute_mean_lomb_scargle(time, flux, lc_chunk_length)
             
@@ -610,8 +627,8 @@ def prepare_background_data(catalog_id,star_id,root_path=None,subdir=None,lc_chu
     else:
         if not os.path.isfile(psd_filename_full): 
             raise ValueError(f"{Fore.LIGHTRED_EX}No input dataset available for this star. Quitting program.{Style.RESET_ALL}")
-
-    return n_lc_chunks
+    
+    return n_lc_chunks, length
 
 
 def prepare_prior_distribution(hyperpars, prior_type, prior_par, amplitude):
@@ -812,17 +829,13 @@ def background_function(params,freq,nyquist,model_name):
     :type model_name: str
     """
 
-    if model_name == 'FlatNoGaussian':
-        w = params
-        amp_long,freq_long,amp_gran1,freq_gran1,amp_gran2,freq_gran2,amp_gran_original,freq_gran_original,amp_color,freq_color,hg,numax,sigma,hg2,numax2,sigma2 = 0,1,0,1,0,1,0,1,0,1,0,1,1,0,1,1
-
     if model_name == 'Flat':
         w,hg,numax,sigma = params
         amp_long,freq_long,amp_gran1,freq_gran1,amp_gran2,freq_gran2,amp_gran_original,freq_gran_original,amp_color,freq_color,hg2,numax2,sigma2 = 0,1,0,1,0,1,0,1,0,1,0,1,1
 
-    if model_name == 'OneHarveyNoGaussian':
-        w,amp_gran1,freq_gran1 = params
-        amp_long,freq_long,amp_gran2,freq_gran2,amp_gran_original,freq_gran_original,amp_color,freq_color,hg,numax,sigma,hg2,numax2,sigma2 = 0,1,0,1,0,1,0,1,0,1,1,0,1,1
+    if model_name == 'FlatNoGaussian':
+        w = params
+        amp_long,freq_long,amp_gran1,freq_gran1,amp_gran2,freq_gran2,amp_gran_original,freq_gran_original,amp_color,freq_color,hg,numax,sigma,hg2,numax2,sigma2 = 0,1,0,1,0,1,0,1,0,1,0,1,1,0,1,1
 
     if model_name == 'Original':
         w,amp_gran_original,freq_gran_original,hg,numax,sigma = params
@@ -832,21 +845,33 @@ def background_function(params,freq,nyquist,model_name):
         w,amp_gran1,freq_gran1,hg,numax,sigma = params
         amp_long,freq_long,amp_gran2,freq_gran2,amp_gran_original,freq_gran_original,amp_color,freq_color,hg2,numax2,sigma2 = 0,1,0,1,0,1,0,1,0,1,1
 
+    if model_name == 'OneHarveyNoGaussian':
+        w,amp_gran1,freq_gran1 = params
+        amp_long,freq_long,amp_gran2,freq_gran2,amp_gran_original,freq_gran_original,amp_color,freq_color,hg,numax,sigma,hg2,numax2,sigma2 = 0,1,0,1,0,1,0,1,0,1,1,0,1,1
+
     if model_name == 'OneHarveyColor':
         w,amp_color,freq_color,amp_gran1,freq_gran1,hg,numax,sigma = params
         amp_long,freq_long,amp_gran2,freq_gran2,amp_gran_original,freq_gran_original,hg2,numax2,sigma2 = 0,1,0,1,0,1,0,1,1
 
-    if model_name == 'TwoHarveyNoGaussian':
-        w,amp_gran1,freq_gran1,amp_gran2,freq_gran2 = params
-        amp_long,freq_long,amp_gran_original,freq_gran_original,amp_color,freq_color,hg,numax,sigma,hg2,numax2,sigma2 = 0,1,0,1,0,1,0,1,1,0,1,1
+    if model_name == 'OneHarveyColorNoGaussian':
+        w,amp_color,freq_color,amp_gran1,freq_gran1 = params
+        amp_long,freq_long,amp_gran2,freq_gran2,amp_gran_original,freq_gran_original,hg,numax,sigma,hg2,numax2,sigma2 = 0,1,0,1,0,1,0,1,1,0,1,1
 
     if model_name == 'TwoHarvey':
         w,amp_gran1,freq_gran1,amp_gran2,freq_gran2,hg,numax,sigma = params
         amp_long,freq_long,amp_gran_original,freq_gran_original,amp_color,freq_color,hg2,numax2,sigma2 = 0,1,0,1,0,1,0,1,1
 
+    if model_name == 'TwoHarveyNoGaussian':
+        w,amp_gran1,freq_gran1,amp_gran2,freq_gran2 = params
+        amp_long,freq_long,amp_gran_original,freq_gran_original,amp_color,freq_color,hg,numax,sigma,hg2,numax2,sigma2 = 0,1,0,1,0,1,0,1,1,0,1,1
+
     if model_name == 'TwoHarveyColor':
         w,amp_color,freq_color,amp_gran1,freq_gran1,amp_gran2,freq_gran2,hg,numax,sigma = params
         amp_long,freq_long,amp_gran_original,freq_gran_original,hg2,numax2,sigma2 = 0,1,0,1,0,1,1
+
+    if model_name == 'TwoHarveyColorNoGaussian':
+        w,amp_color,freq_color,amp_gran1,freq_gran1,amp_gran2,freq_gran2 = params
+        amp_long,freq_long,amp_gran_original,freq_gran_original,hg,numax,sigma,hg2,numax2,sigma2 = 0,1,0,1,0,1,1,0,1,1
 
     if model_name == 'TwoHarveyTwoGaussians':
         w,amp_gran1,freq_gran1,amp_gran2,freq_gran2,hg,numax,sigma,hg2,numax2,sigma2 = params
@@ -1464,10 +1489,10 @@ def set_background_priors(catalog_id,star_id,dp,numax,model_name,numax_sig=None,
     delta_w = np.absolute(w_start-w_end)
     white_noise = w_end
     gradient_w = delta_w/w_end
-    # print(' W Gradient (%) = ',gradient_w*100)
+    #print(' W Gradient (%) = ',gradient_w*100)
 
     if gradient_w*100 >= 50.:
-        lower_white_noise = white_noise - 0.5 * white_noise
+        lower_white_noise = white_noise - 0.7 * white_noise
         upper_white_noise = white_noise + 0.5 * white_noise
     else:
         lower_white_noise = white_noise - delta_w
@@ -1524,7 +1549,11 @@ def set_background_priors(catalog_id,star_id,dp,numax,model_name,numax_sig=None,
     
     rot_range = nu_rot * 0.1
     tmp_rot = np.where((freq >= nu_rot - rot_range) & (freq <= nu_rot + rot_range))[0]
-    psd_rot = np.max(psd[tmp_rot])
+    if len(tmp_rot) > 0:
+        psd_rot = np.max(psd[tmp_rot])
+    else:
+        tmp_rot = np.where(freq < nu_g1)[0]
+        psd_rot = np.max(psd[tmp_rot])
     amp_rot = np.sqrt(psd_rot*nu_rot)/(2*np.sqrt(2))*np.pi
     lower_amp_rot = 0.0
     upper_amp_rot = 1.5 * amp_rot
@@ -1573,16 +1602,31 @@ def set_background_priors(catalog_id,star_id,dp,numax,model_name,numax_sig=None,
     if model_name == 'OneHarveyNoGaussian':
         lower_nu_g1 = np.min(freq)
         boundaries = np.array([lower_white_noise, upper_white_noise, lower_amp_g2, upper_amp_g2, lower_nu_g2, upper_nu_g2])
-    
+
+    if model_name == 'OneHarveyColorNoGaussian':
+        lower_nu_g1 = np.min(freq)
+        boundaries = np.array([lower_white_noise, upper_white_noise, lower_amp_color, upper_amp_color, lower_nu_color, upper_nu_color,
+                        lower_amp_g2, upper_amp_g2, lower_nu_g2, upper_nu_g2])   
+
     if model_name == 'TwoHarveyNoGaussian':
         lower_nu_g1 = np.min(freq)
         boundaries = np.array([lower_white_noise, upper_white_noise, lower_amp_g1, upper_amp_g1, lower_nu_g1, upper_nu_g1, lower_amp_g2, upper_amp_g2, 
                         lower_nu_g2, upper_nu_g2])
-    
+   
+    if model_name == 'TwoHarveyColorNoGaussian':
+        lower_nu_g1 = np.min(freq)
+        boundaries = np.array([lower_white_noise, upper_white_noise, lower_amp_color, upper_amp_color, lower_nu_color, upper_nu_color,
+                        lower_amp_g1, upper_amp_g1, lower_nu_g1, upper_nu_g1, lower_amp_g2, upper_amp_g2, lower_nu_g2, upper_nu_g2])
+
     if model_name == 'ThreeHarveyNoGaussian':
         boundaries = np.array([lower_white_noise, upper_white_noise, lower_amp_rot, upper_amp_rot, lower_nu_rot, upper_nu_rot, lower_amp_g1, upper_amp_g1, 
                         lower_nu_g1, upper_nu_g1, lower_amp_g2, upper_amp_g2, lower_nu_g2, upper_nu_g2])
-    
+   
+    if model_name == 'ThreeHarveyColorNoGaussian':
+        boundaries = np.array([lower_white_noise, upper_white_noise, lower_amp_color, upper_amp_color, lower_nu_color, upper_nu_color, 
+                        lower_amp_rot, upper_amp_rot, lower_nu_rot, upper_nu_rot, lower_amp_g1, upper_amp_g1, lower_nu_g1, upper_nu_g1, 
+                        lower_amp_g2, upper_amp_g2, lower_nu_g2, upper_nu_g2])
+
     if model_name == 'Flat':
         boundaries = np.array([lower_white_noise, upper_white_noise, lower_height, upper_height, lower_numax, upper_numax, lower_sigma, upper_sigma])
     
@@ -1658,7 +1702,7 @@ def set_background_priors(catalog_id,star_id,dp,numax,model_name,numax_sig=None,
     # np.savetxt(filename, boundaries,fmt='%.3e',header=header)
     hyperpar_extra = np.zeros(n_param)
     c = np.array([hyperpar_extra,hyperpar_extra,hyperpar_extra])
-    
+   
     if isinstance(numax_sig,float):
         # Set nuMax to a Gaussian prior type because a nuMax standard deviation was provided as input
         c[2,-2] = 1

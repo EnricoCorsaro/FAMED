@@ -4,266 +4,532 @@
 
 import numpy as np
 import warnings
-from utils import *
+import json
+import itertools
+from .utils import *
 from scipy.optimize import curve_fit
 from scipy.optimize import OptimizeWarning
 from scipy.interpolate import interp1d
 import matplotlib.pyplot as plt
 
-def evaluate_faps(n_bins):
+
+def log_numax_binning(frequency, power, min_freq = 100, max_freq = None, overlap_scales = 6, width_factors = 1):
     """
-    Evaluates the False Alarm Probability (FAP) at 0.1% level based on the simulation
-    results published by Bell et al. (2019)
-    
-    Input:
-        n_bins :: the number of bins corresponding to the evaluation of a given CoV value
-        for which the FAP is required.
+        Perform sliding window as used for CoV method in Viani+ 2019.
+        Basically, around each bin center the bin size will be defined as
+        the width a potential delta_nu.
+
+        Parameters:
+            frequency       :   frequency array
+            power           :   power array
+            min_num_points  :   minimum number of points in a bin.
+            min_freq        :   minimum frequency (microHz) for first bin center.
+            overlap_scales  :   control how much overlap there is between bins.
+            width_factors   :   control width of bins
+        
+        Returns:
+            binning_results :   Dictionary with entries corresponding to each combination of 
+                                overlap_scale and width_factor.
+                                Each entry has bin_centers and power within bins.   
     """
-    fap_array = np.array([1.830,1.942,1.865,1.664,1.486,1.341,1.227,1.157,1.108,1.0]) 
-    n_bins_array = np.array([4,8,16,32,64,128,256,512,1024,8196])
-    fap = interp1d(n_bins_array,fap_array,fill_value='extrapolate',bounds_error=False)(n_bins)
+    # Standardize inputs to lists
+    scales = [float(overlap_scales)] if isinstance(overlap_scales, (int, float)) else [float(s) for s in overlap_scales]
+    factors = [float(width_factors)] if isinstance(width_factors, (int, float)) else [float(w) for w in width_factors]
 
-    exceed_tmp = np.where(n_bins > 1024)[0]
-    if len(exceed_tmp) > 0:
-        fap[exceed_tmp] = interp1d(n_bins_array,fap_array,'linear',fill_value='extrapolate',bounds_error=False)(n_bins[exceed_tmp])
+    if max_freq is None:
+        max_freq = frequency[-1]
 
-    return fap
+    binning_results = {}
+
+    # Loop of overlap scales and width factors
+    for scale, factor in itertools.product(scales, factors):
+        init_center = float(max(frequency[0], min_freq))
+        bin_centers = [init_center]
+        init_width = float(factor * 0.267 * (init_center ** 0.764))
+        bin_widths = [init_width]
+
+        # While loop generating bins
+        while bin_centers[-1] < max_freq:
+            step_size = (factor * 0.267 * (bin_centers[-1] ** 0.764)) / scale
+            next_center = bin_centers[-1] + step_size
+
+            if next_center > max_freq:
+                break
+
+            bin_centers.append(next_center)
+            next_width = factor * 0.267 * next_center**0.764
+            bin_widths.append(next_width)
+
+        # Calculate mean power within each bin
+        freqs = []
+        powers = []
+
+        # Calculate power in bin
+        for center, width in zip(bin_centers, bin_widths):
+            half_w = width / 2.0
+            idx_start = np.searchsorted(frequency, center - half_w, side="left")
+            idx_end = np.searchsorted(frequency, center + half_w, side="right")
+            
+            freqs.append(frequency[idx_start:idx_end])
+            powers.append(power[idx_start:idx_end])
+
+        binning_results[(scale, factor)] = {
+            "bin_centers": np.array(bin_centers),
+            "freq_windows": freqs,
+            "power_windows": powers
+        }
+
+    return binning_results
 
 
-def calculate_CoV(center, width, frequency, power):
+def calculate_CoVs(frequency, power, overlap_scales = 6, width_factors = 1, min_freq = 100, max_freq = None, inplace = False):
+    """
+    Calculate Coefficient of Variation (CoV) for each frequency bin window across 
+    all parameter combinations in binning_results.
+
+    Parameters:
+    -----------
+    binning_results : 
+        Dictionary keyed by (overlap_scale, width_factor) containing - obtained from "log_numax_binning":
+        - "bin_centers": 1D array of bin center frequencies
+        - "freq_windows": List of 1D frequency arrays per bin
+        - "power_windows": List of 1D power arrays per bin
+    inplace : bool
+        If True, updates input dictionary directly. If False, returns a new dict.
+
+    Returns:
+    --------
+        Dictionary where each entry contains:
+        - "bin_centers": 1D array of frequency bin centers
+        - "power_windows": Original power windows
+        - "cov": 1D array of CoV values corresponding to each bin center
+    """
+
+    binning_results = log_numax_binning(
+        frequency       = frequency, 
+        power           = power,
+        min_freq        = min_freq,
+        max_freq        = max_freq,
+        overlap_scales  = overlap_scales,
+        width_factors   = width_factors
+    )
+
+    results = binning_results if inplace else {k: v.copy() for k, v in binning_results.items()}
+
+    for param_key, data in results.items():
+        power_windows = data["power_windows"]
+        
+        # Calculate CoV scalar for each power window
+        cov_values = np.array([calculate_CoV(pw) for pw in power_windows])
+
+        # Store CoV array in the dictionary
+        data["cov"] = cov_values
+    return results
+
+
+def calculate_CoV(power_window):
     """
     Calculate CoV per bin as standard deviation / mean.
     Bin defined by center and width with closed left ends and open right ends.
 
-    Input:
-        center :: center of frequency bin
-        width :: width of frequency bin
-        frequency :: list of frequencies in muHz
-        power :: PSD
+    Parameters:
+        power_window : the PSD falling within a bin
 
     Return:
-        CoV :: Coefficient of Variation in bin
+        CoV : Coefficient of Variation in bin
     """
-    lower = center - width / 2
-    upper = center + width / 2
-    index_bin = np.where((frequency >= lower) & (frequency < upper))[0]
-
+   
     # -----------------------
     # Fail safes
     # -----------------------
 
     # Is bin length zero?
-    if len(index_bin) == 0:
+    if len(power_window) == 0:
         CoV = 1.
-        bin_size = 0
-        return [CoV, bin_size]
-
-    bin_power = power[index_bin]
-    bin_power = bin_power[np.isfinite(bin_power)]
+        return CoV
 
     # Is bin power atleast length 1?
-    if len(bin_power) <= 1:
+    if len(power_window) <= 1:
         CoV = 1.
-        bin_size = 0
-        return [CoV, bin_size]
+        return CoV
 
-    mean = np.mean(bin_power)
+    # Compute mean
+    mean = np.mean(power_window)
 
     # Is mean finite and non-zero?
     if not np.isfinite(mean) or mean == 0:
         CoV = 1.
-        bin_size = 0
-        return [CoV, bin_size]
+        return CoV
 
-    std = np.std(bin_power, ddof=1)
+    # Compute SD
+    std = np.std(power_window, ddof=1)
 
-    # is SDV finite?
+    # is SD finite?
     if not np.isfinite(std):
         CoV = 1.
-        bin_size = 0
-        return [CoV, bin_size]
+        return CoV
 
     # Then we calculate CoV
-    bin_size = len(index_bin)
     CoV = std / mean
-    return [CoV, bin_size]
+
+    return CoV
 
 
-def bin_spectrum(frequency=None, power=None, overlap_factor=100):
+def smoothing_func(bin_centers, CoVs, smoothing_factors = 5.0):
     """
-    Binning of spectrum based on formalism by Viani et al. (2018).
-    Spectrum is binned in segments with size 0.267 * numax^0.764 (Yu et al. 2018),
-    where numax is the central frequency of the bin.
-    We start from 1 muHz and then move the window 1/6 of the previous window size.
+    Smooth CoV values with FWHM of potential oscillation envelope.
+    
+    Parameters:
+        bin_centers         :   1D array with centers of bins
+        CoVs                :   1D array of CoV values
+        smoothing_factors   :   list of smoothing factors; multiplicative factor to FWHM.
 
-    Input:
-        frequency :: list of frequencies in muHz
-        power :: PSD
-        overlap_factor :: factor for sliding window
-            Viani et al. (2018) had overlap_factor=6,
-            but seems that higher values can improve without too much computational cost.
-
-    Return:
-        binned_frequency
-        binned_power
-        mean_power
+    Returns:
+        Dict mapping each smoothing_factor float -> 1D smoothed CoV array.
     """
-
-    # Create the bin centers using a width proportional to numax, with numax assumed as the
-    # center of the bin
-    bin_centers = [0.1]  # starting point is 0.1 muHz (1 muHz in Viani)
-    bin_widths = [0.267 * bin_centers[0] ** 0.764]
-    while bin_centers[-1] < frequency[-1]:
-        next_center = bin_centers[-1] + (0.267 * bin_centers[-1] ** 0.764) / overlap_factor
-        bin_centers.append(next_center)
-        width = 0.267 * next_center**0.764
-        bin_widths.append(width)
-
-    # Use the bin centers and widths to bin the spectrum
-    CoVs = []
-    bin_sizes = []
-    for center, width in zip(bin_centers, bin_widths):
-        CoV = calculate_CoV(center, width, frequency, power)
-        CoVs.append(CoV[0])
-        bin_sizes.append(CoV[1])
-
-    # Regularize the data
-    CoVs = np.asarray(CoVs)
-    bin_sizes = np.asarray(bin_sizes)
-    good_indices = np.isfinite(CoVs)
-    CoVs = CoVs[good_indices]
-    bin_sizes = bin_sizes[good_indices]
     bin_centers = np.asarray(bin_centers)
-    bin_centers = bin_centers[good_indices]
-    faps_CoV = evaluate_faps(bin_sizes)
+    CoVs = np.asarray(CoVs)
 
-    # Return bin_centers (frequencies) and associated CoV values and bin sizes
-    return bin_centers, CoVs, faps_CoV
+    factors = (
+        [float(smoothing_factors)]
+        if isinstance(smoothing_factors, (int, float))
+        else [float(s) for s in smoothing_factors]
+    )
+
+    bin_widths = 0.66 * (bin_centers ** 0.88)
+    smoothed_results = {}
+
+    for factor in factors:
+        smoothed = np.empty_like(CoVs)
+        
+        # Total window width = factor * bin_widths -> half_width = (factor * bin_widths) / 2.0
+        half_widths = (factor * bin_widths) / 2.0
+
+        lowers = bin_centers - half_widths
+        uppers = bin_centers + half_widths
+
+        # Binary search window bounds
+        idx_starts = np.searchsorted(bin_centers, lowers, side="left")
+        idx_ends = np.searchsorted(bin_centers, uppers, side="right")
+
+        for i, (start, end) in enumerate(zip(idx_starts, idx_ends)):
+            if start < end:
+                smoothed[i] = np.nanmean(CoVs[start:end])
+            else:
+                smoothed[i] = np.nan
+
+        smoothed_results[factor] = smoothed
+
+    return smoothed_results
 
 
-def smooth_CoV_values(bin_centers, CoVs):
+def smooth_CoVs(cov_results, smoothing_factors):
     """
-        Smooth CoV values following Viani et al. (2018).
-        Smoothing window has size 0.66*bin_central^0.88
+    Applies frequency-dependent smoothing to CoV curves across all smoothing factors.
 
-        Inputs:
-            bin_centers     : central frequency of bins
-            CoVs            : raw CoV values
+    Parameters:
+    -----------
+    cov_results : 
+        Dictionary keyed by (overlap_scale, width_factor) containing 'bin_centers' and 'cov'.
+    smoothing_factors : list
+        List of smoothing factors to explore.
 
-        Outputs:
-            smoothed_CoVs   : smoothed CoV values
+    Returns:
+    --------
+        Dictionary keyed by (overlap_scale, width_factor, smoothing_factor) containing:
+        - "bin_centers": 1D array of frequency bin centers
+        - "cov": Raw 1D CoV array
+        - "cov_smoothed": Smoothed 1D CoV array
+        - "cov_norm_smoothed": Min-max normalized smoothed CoV array [0, 1]
     """
-    smoothed_CoVs = [
-        smoothing_func(center, bin_centers, CoVs, 3) for center in bin_centers
+    results = {}
+
+    for (scale, width_factor), data in cov_results.items():
+        bin_centers = np.asarray(data["bin_centers"])
+        cov_raw = np.asarray(data["cov"])
+
+        # Replace bad CoV values, exceeding upper limit for solar-like oscillation amplitudes, with a flat level not affecting the smoothing.
+        upper_CoV_limit = 2.69*bin_centers**0.154
+        tmp_bad_cov = np.where(cov_raw >= upper_CoV_limit)[0]
+        if len(tmp_bad_cov) > 0:
+            cov_raw[tmp_bad_cov] = 1.0
+
+        # Compute smoothed CoVs for all requested smoothing factors
+        smoothed_by_factor = smoothing_func(
+            bin_centers=bin_centers,
+            CoVs=cov_raw,
+            smoothing_factors=smoothing_factors
+        )
+
+        # Store entries indexed by the full 3-parameter key
+        for smooth_factor, cov_smoothed in smoothed_by_factor.items():
+            full_key = (scale, width_factor, smooth_factor)
+            results[full_key] = {
+                "bin_centers": bin_centers,
+                "cov": cov_raw,
+                "cov_smoothed": cov_smoothed
+            }
+
+    return results
+
+
+def evaluate_FAPs(CoV_results, lc_length, filepath = "data/COV_FAP_fit_coefficients_99perc.txt"):
+    """
+    Evaluates the FAP curve y(x) = - (a/np.pi) * np.arctan(b * (x - c)) + d + a / 2
+    by reading fitted surface parameters from a JSON/text file, and updates 
+    each sub-dictionary in CoV_results with a 'fap' entry.
+
+    Parameters:
+    -----------
+    CoV_results : dict
+        Dictionary keyed by (overlap_scale, width_factor, smoothing_factor) 
+        or (overlap_scale, width_factor), where each entry contains 'bin_centers'.
+    lc_lenngth : float
+        Timeseries length in days.
+    filepath : str
+        Path to the saved surface fit text/JSON file.
+
+    Returns:
+    --------
+    Dict[Tuple[float, ...], dict]
+        The updated CoV_results dictionary containing the 'fap' curve in each entry.
+    """
+    # Read polynomial coefficients
+    with open(filepath, "r") as f:
+        model_data = json.load(f)
+    degrees = model_data["degrees"]
+    coeffs = model_data["coefficients"]
+
+    # Convert timeseries length (days) to log10
+    logL = float(np.log10(lc_length))
+
+    # Cache calculated (a, b, d) parameters per width_factor to avoid duplicate matrix ops
+    param_cache = {}
+
+    for key, data in CoV_results.items():
+        # Extract width_factor from key tuple: (overlap_scale, width_factor, [smoothing_factor])
+        width_factor = float(key[1])
+
+        # Evaluate 2D surface polynomial for this width_factor if not already in cache
+        if width_factor not in param_cache:
+            params = {}
+            for p in ["a", "b", "c", "d"]:
+                deg = degrees[p]
+                c_vec = np.array(coeffs[p])
+                A = _build_poly2d_features(logL, width_factor, deg)
+                params[p] = float((A @ c_vec)[0])
+            param_cache[width_factor] = params
+        else:
+            params = param_cache[width_factor]
+
+        # Prepare x evaluation points (log10 of bin centers)
+        bin_centers = np.asarray(data["bin_centers"])
+        x_arr = np.log10(bin_centers)
+
+        # Evaluate logistic FAP curve
+        a, b, c, d = params["a"], params["b"], params["c"], params["d"]
+        fap = - (a/np.pi) * np.arctan(b * (x_arr - c)) + d + a / 2
+
+        # Update dictionary entry in-place
+        data["fap"] = fap
+
+    return CoV_results
+
+
+def _build_poly2d_features(x, y, degree):
+    """Builds 2D polynomial features for logL (x) and W (y)."""
+    x_arr = np.atleast_1d(x)
+    y_arr = np.atleast_1d(y)
+
+    terms = []
+    for d in range(degree + 1):
+        for i in range(d + 1):
+            j = d - i
+            terms.append((x_arr**i) * (y_arr**j))
+    return np.column_stack(terms)
+
+
+def numax_estimate_CoV(CoV_results, initial_numax = None, inplace = True):
+    """
+    Fit for numax estimates across all parameter combinations in cov_results.
+
+    Parameters:
+    -----------
+    CoV_results : 
+        Dictionary keyed by (overlap_scale, width_factor, smoothing_factor) 
+        containing 'bin_centers' and 'cov_smoothed'.
+    initial_numax : float, optional
+        Initial estimate for numax. If None, computes initial estimates using 
+        get_initial_numax(cov_results).
+    inplace : bool
+        If True, updates input dictionary directly. If False, operates on a copy.
+
+    Returns:
+    --------
+        The estimate for the averaged nuMax and its correspoding uncertainty and the updated dictionary 
+        where each entry contains:
+        - "fit_numax": ufloat object representing the fitted/estimated numax and error
+        - "fit_params": Dict with 'amp', 'sigma', 'numax', 'numax_err'
+    """
+    results = CoV_results if inplace else copy.deepcopy(CoV_results)
+
+    # Determine initial guesses for each entry
+    if initial_numax is None:
+        numax_inits = get_initial_numax(results)
+    else:
+        numax_inits = initial_numax
+
+    for param_key, data in results.items():
+        bcs = np.asarray(data["bin_centers"])
+        scov = np.asarray(data["cov_smoothed"])
+
+        # Retrieve initial guess for this specific parameter key
+        numax_init = numax_inits.get(param_key, np.nan) if isinstance(numax_inits, dict) else numax_inits
+
+        # Handle NaN initial guess
+        if np.isnan(numax_init) or numax_init is None:
+            data["fit_numax"] = -1
+            data["fit_numax_sig"] = 1
+            data["fit_params"] = {
+                "amp": 0,
+                "numax": 0,
+                "sigma": 1,
+                "offset": 0
+            }
+            continue
+
+        # Define frequency window around initial numax
+        width = 0.66 * (numax_init ** 0.88)
+        lower = numax_init - width
+        upper = numax_init + width
+        indices = np.where((bcs >= lower) & (bcs <= upper))[0]
+
+        # Check if window contains valid data
+        if len(indices) == 0:
+            data["fit_numax"] = -1
+            data["fit_numax_sig"] = 1
+            data["fit_params"] = {
+                "amp": 0,
+                "numax": 0,
+                "sigma": 1,
+                "offset": 0
+            }
+            continue
+
+        # Attempt fit
+        numax, numax_sig, popt, successful_fit = fit_gauss_to_CoV(
+            bcs[indices],
+            scov[indices],
+            numax_init
+        )
+
+        if successful_fit and popt is not None:
+            data["fit_numax"] = numax
+            data["fit_numax_sig"] = numax_sig
+            data["fit_params"] = {
+                "amp": popt[0],
+                "numax": popt[1],
+                "sigma": popt[2],
+                "offset": popt[3]
+            }
+
+        # Fallback method (Viani+ 2019): Weighted sum of powers
+        else:
+            numerator = np.nansum(bcs[indices] * scov[indices])
+            denominator = np.nansum(scov[indices])
+
+            if denominator == 0 or np.isnan(denominator) or denominator is None:
+                data["fit_numax"] = -1
+                data["fit_numax_sig"] = 1
+            else:
+                numax_estimate = numerator / denominator
+                numax_sig_estimate = np.abs(np.nanstd(bcs[indices], ddof=1))
+                data["fit_numax"] = numax_estimate
+                data["fit_numax_sig"] = numax_sig_estimate
+
+            data["fit_params"] = {
+                "amp": 0,
+                "numax": 0,
+                "sigma": 1,
+                "offset": 0
+            }
+
+    numax_estimates_CoV = [
+        data["fit_numax"] 
+        for data in results.values() 
+        if "fit_numax" in data
     ]
 
-    # Regularize data for Gaussian fit (if initial numax specified)
-    #smoothed_CoVs -= np.median(smoothed_CoVs)
-    #smoothed_CoVs /= np.max(smoothed_CoVs)
+    numax_sig_estimates_CoV = [
+        data["fit_numax_sig"] 
+        for data in results.values() 
+        if "fit_numax_sig" in data
+    ]
 
-    # Return smoothed CoVs
-    return np.asarray(smoothed_CoVs)
+    weights = 1.0/(np.array(numax_sig_estimates_CoV)**2)
+    numax_CoV = np.average(numax_estimates_CoV,weights=weights)
+    #numax_CoV_sig = np.average(numax_sig_estimates_CoV)
+    #numax_CoV_sig = np.sqrt(np.sum(np.asarray(numax_sig_estimates_CoV)**2))/np.sqrt(len(numax_sig_estimates_CoV))
+    numax_CoV_sig = np.min(numax_sig_estimates_CoV)
+
+    return numax_CoV, numax_CoV_sig, results
 
 
-def numax_estimate_CoV(bin_centers, smoothed_CoVs, CoVs, faps_CoV, initial_numax=None):
+def get_initial_numax(CoV_results):
     """
-    Here we estimate numax. 
-    First we estimate location of numax.
-    Location estimated either from fitting Gaussian (requires numax init).
-    Otherwise location of maximum CoV is taken as numax.
-    Then uncertainty on numax is estimated as std of bins that make up the oscillation envelope.
+    Determine which bin center should serve as initial numax guess for each 
+    parameter combination in CoV_results.
 
-    Inputs:
-        bin_centers     : list of bin centers
-        smoothed_CoVs   : list of smoothed CoV values
-        CoVs            : list of unsmoothed (original) CoV values
-        faps_CoV        : the false alarm probability associated to each CoV value
-        initial_numax   : initial guess on numax in muHz
-        
-    Output:
-        CoV_numax       : numax estimate
-        CoV_numax_err   : error on numax
-        popt            : fit values from Gaussian fit (None if initial_numax=None)
-        successful_fit   : flag if Gaussian fit was successful (False if initial_numax=None)
+    Parameters:
+    -----------
+    CoV_results : 
+        Dictionary keyed by parameter tuples containing 'bin_centers', 'cov',
+        'cov_smoothed', and 'fap'.
+
+    Returns:
+    --------
+        Dictionary mapping each parameter key to its initial numax estimate (in microHz).
     """
+    numax_inits = {}
 
-  
-    # Do Gaussian fit if initial_numax is given. In case it is not provided, evaluate it from the
-    # maximum of the distribution, by excluding signal below the FAP level and above the detection limit
-    # threshold for solar-like oscillations (Bell et al. 2019).
-    if initial_numax:
-        numax_init = initial_numax
-    else:
-        difference = CoVs - faps_CoV
-        good_indices = (difference > 0.0)
+    for param_key, data in CoV_results.items():
+        bcs = np.asarray(data["bin_centers"])
+        cov = np.asarray(data["cov"])
+        scov = np.asarray(data["cov_smoothed"])
 
-        if len(CoVs[good_indices]) > 0:
-            bin_centers_local = bin_centers[good_indices]
-            smoothed_CoVs_local = smoothed_CoVs[good_indices]
-            CoVs_local = CoVs[good_indices]
-            upper_CoV_limit = 2.69*bin_centers_local**0.154 
-            good_indices2 = (CoVs_local < upper_CoV_limit)
-            
-            # Exclude potential spikes from CoV by adopting an empirical upper limit
-            # for solar-like oscillations
-            if len(CoVs_local[good_indices2]) < len(bin_centers_local) and len(CoVs_local[good_indices2]) > 0:
-                bin_centers_clean = bin_centers_local[good_indices2]
-                smoothed_CoVs_clean = smoothed_CoVs_local[good_indices2]
-                numax_init = bin_centers_clean[np.argmax(smoothed_CoVs_clean)]
-            else:
-                numax_init = bin_centers_local[np.argmax(smoothed_CoVs_local)]
+        # Check if FAP exists in dictionary entry
+        if "fap" in data and data["fap"] is not None:
+            fap = np.asarray(data["fap"])
+            fap_mask = cov > fap
         else:
-            return -1, -1, [], False
+            # Fallback if no FAP filter applied: treat all bins as valid candidates
+            fap_mask = np.ones_like(cov, dtype=bool)
 
-    
-    # For the Gaussian fitting feed in the smoothed CoV cleaned for possible spikes
-    # and use only the region of interest
-    upper_CoV_limit = 2.69*bin_centers**0.154 
-    good_indices = (CoVs < upper_CoV_limit)
-    bin_centers_clean = bin_centers[good_indices]
-    smoothed_CoVs_clean = smoothed_CoVs[good_indices]
-    
-    width = 0.66 * numax_init**0.88
-    lower = numax_init - width
-    upper = numax_init + width
-    indices = np.where((bin_centers_clean >= lower) & (bin_centers_clean <= upper))[0]
-    numax_init, popt, successful_fit = fit_for_numax(bin_centers_clean[indices],
-                                                    smoothed_CoVs_clean[indices],
-                                                    numax_init)
-    
-    # Determine which bins contribute to numax envelope
-    if successful_fit:
-        CoV_numax = popt[1]
-        CoV_numax_error = popt[2]
-    else:
-        width = 0.66 * numax_init**0.88
-        lower = numax_init - width / 2
-        upper = numax_init + width / 2
-        indices = np.where((bin_centers_clean >= lower) & (bin_centers_clean <= upper))[0]
+        # In case no points exceed the FAP threshold
+        if not np.any(fap_mask):
+            numax_inits[param_key] = np.nan
+            continue
 
-        numerator = np.nansum(bin_centers_clean[indices] * smoothed_CoVs_clean[indices])
-        denominator = np.nansum(smoothed_CoVs_clean[indices])
+        # Upper detection threshold to avoid spurious peaks
+        upper_limit = 2.69 * (bcs ** 0.154)
+        spurious_mask = fap_mask & (cov < upper_limit)
 
-        # Double check in case CoV fails
-        if denominator == 0 or np.isnan(denominator) or denominator is None:
-            CoV_numax = -1
-            CoV_numax_error = -1
+        # Define final mask
+        final_mask = spurious_mask if np.any(spurious_mask) else fap_mask
+        final_bcs = bcs[final_mask]
+        valid_scov = scov[final_mask]
+
+        # Find frequency corresponding to max smoothed CoV within valid range
+        if len(valid_scov) > 0:
+            best_idx = np.argmax(valid_scov)
+            numax_inits[param_key] = float(final_bcs[best_idx])
         else:
-            CoV_numax = numerator / denominator
-            CoV_numax_error = np.nanstd(bin_centers_clean[indices], ddof=1)
-    
-    #plt.clf()
-    #ax = plt.axes()
-    #ax.plot(bin_centers,smoothed_CoVs,'-',lw=1,color='lightgrey')
-    #ax.plot(bin_centers,gaussian_func(bin_centers,popt[0],popt[1],popt[2],popt[3],popt[4],popt[5]),'-',lw=2,color='red')
-    #ax.plot(bin_centers,evaluate_faps(bin_sizes),'-.',lw=1,color='blue')
-    #ax.axhline(1.0,ls=':',c='orange',lw=1)
-    #ax.set_ylim(0,2)
-    
-    return CoV_numax, CoV_numax_error, popt, successful_fit
+            numax_inits[param_key] = np.nan
+
+    return numax_inits
 
 
-def fit_for_numax(x, y, numax_init, window=500):
+def fit_gauss_to_CoV(x, y, numax_init, window=500):
     """
         Fit Gaussian to CoV spectrum if initial guess is specified
 
@@ -277,7 +543,7 @@ def fit_for_numax(x, y, numax_init, window=500):
         Outputs:
             numax           : numax estimate from fitting
             popt            : fit values
-            successful_fit   : flag indicating if fit was successful
+            successful_fit  : flag indicating if fit was successful
     """
 
     successful_fit = False # Flag to check if fit was good
@@ -293,22 +559,34 @@ def fit_for_numax(x, y, numax_init, window=500):
 
         # Initial guesses
         amp0 = np.max(y)
-        w0 = 0.66*numax_init**0.88 #0.1
-        p0s = [amp0, numax_init, w0,1,0.0,0.0]
+        w0 = 0.66*numax_init**0.88 
+        p0s = [amp0, numax_init, w0, 1.0]
+
+        # Bounds
+        lower_bounds = [0, numax_init*0.8, w0*0.2, 0.5]
+        upper_bounds = [max(y)*1.05, numax_init*1.2, w0*1.8, 1.5]
 
         # Fit
         popt, pcov = curve_fit(
-            gaussian_func,
+            gaussian_func_flat,
             x,
             y,
             p0=p0s,
+            bounds=(lower_bounds, upper_bounds),
         )
-        numax = popt[1]
+
         successful_fit = True
+        numax_final = popt[1]
+        numax_sig_final = np.abs(popt[2])
 
-        return numax, popt, successful_fit
+        return numax_final, numax_sig_final, popt, successful_fit
 
-    except (RuntimeError, OptimizeWarning, ValueError):
+    except (RuntimeError, OptimizeWarning, ValueError) as e:
         # If fit fails return numax as location of highest peak in a region around numax_init
+        print(f'Gaussian fit for CoV method failed because of {e}, falling back to location of maximum CoV.')
+        w0 = 0.66 * numax_init ** 0.88
+        window = 4 * w0
         mask = (x >= numax_init - window) & (x <= numax_init + window)
-        return x[mask][np.argmax(y[mask])], np.nan, successful_fit
+        return x[mask][np.argmax(y[mask])], 0.0, [0.0, 0, 1, 0], successful_fit
+
+

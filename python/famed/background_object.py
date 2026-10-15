@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import glob
 import pickle
+import time as t
 import matplotlib.pyplot as plt
 from colorama import init as colorama_init
 from colorama import Fore
@@ -13,16 +14,18 @@ from scipy.interpolate import interp1d
 from uncertainties import ufloat
 from pathlib import Path
 
-from bidimensional_acf import (
+from .bidimensional_acf import (
     calculate_relative_power,
     calculate_bidimensional_ACF,
-    collapsed_ACF,
+    collapse_ACF,
+    evaluate_FAPs,
     numax_estimate_ACF,
 )
 
-from coefficients_variation import (
-    bin_spectrum,
-    smooth_CoV_values,
+from .coefficients_variation import (
+    calculate_CoVs,
+    smooth_CoVs,
+    evaluate_FAPs,
     numax_estimate_CoV,
 )
 
@@ -84,8 +87,7 @@ class Background(FamedStar):
         # First build the full PSD and then the averaged PSD. Both can be used for the inference process
         # If the length of the light curve is not larger than two times the input light curve chunk length, then the averaged PSD will coincide with the full PSD.
         
-        n_lc_chunks = bkg.prepare_background_data(catalog_id,star_id,self.cp.diamonds_path,self.cp.lc_subdir,self.cp.lc_chunk_length)
-        self.n_lc_chunks = n_lc_chunks
+        self.n_lc_chunks, self.lc_length = bkg.prepare_background_data(catalog_id,star_id,self.cp.diamonds_path,self.cp.lc_subdir,self.cp.lc_chunk_length)
 
         accepted_prior_type = ['uniform','gaussian','supergaussian']
         if self.cp.numax_prior_type not in accepted_prior_type:
@@ -152,66 +154,68 @@ class Background(FamedStar):
 
         # Evaluate the bi-dimensional autocorrelation function following Viani et al. 2019.
         # For this purpose, adopt the highest frequency resolution dataset that is available
-        
-        freq, psd = np.loadtxt(self.cp.background_data_dir/(self.catalog_id + self.star_id + '.txt'), unpack=True)
+       
+        data_dir = str(self.cp.background_data_dir) + '/'
+        freq, psd = bkg.get_background_data(self.catalog_id, self.star_id, data_dir) 
 
-        if np.max(freq) > 300:
-            window_size = self.cp.acf_window_size_1min  # muHz
-            if np.max(freq) > 5000:
+        # Define observation length from frequency resolution in case the light curve is not provided
+
+        if self.lc_length < 0:
+            self.lc_length = 1.0/((freq[1]-freq[0])*1e-6)/(60.*60.*24.)
+
+        self.nyquist = np.max(freq)
+        
+        if self.nyquist > 300:
+            if self.nyquist > 5000:
                 # Kepler 1 minute cadence
-                overlap_scale = self.cp.acf_overlap_scale_1min
-                min_num_points = self.cp.acf_min_num_points_1min
                 min_freq = self.cp.acf_min_freq_1min
-                width_factor = self.cp.acf_width_factor_1min
             else:
                 # TESS 2 minute cadence
-                overlap_scale = self.cp.acf_overlap_scale_2min
-                min_num_points = self.cp.acf_min_num_points_2min
                 min_freq = self.cp.acf_min_freq_2min
-                width_factor = self.cp.acf_width_factor_2min
         else:
             # 30min-cadence data
-            window_size = self.cp.acf_window_size_30min  # muHz
-            overlap_scale = self.cp.acf_overlap_scale_30min
-            min_num_points = self.cp.acf_min_num_points_30min
             min_freq = self.cp.acf_min_freq_30min
-            width_factor = self.cp.acf_width_factor_30min
 
-        normalized_spectrum, _ = calculate_relative_power(freq, psd, window_size)
-       
-        acf_parameters = {'overlap_scale':      overlap_scale,
-                          'min_num_points':     min_num_points,
-                          'min_freq':           min_freq, 
-                          'width_factor':       width_factor }
+        overlap_scales = [self.cp.acf_overlap_scale_1, self.cp.acf_overlap_scale_2, self.cp.acf_overlap_scale_3]
+        width_factors = [self.cp.acf_width_factor_1, self.cp.acf_width_factor_2, self.cp.acf_width_factor_3, self.cp.acf_width_factor_4]
+        smoothing_factors = [self.cp.acf_smoothing_factor_1, self.cp.acf_smoothing_factor_2, self.cp.acf_smoothing_factor_3]
 
-        _2D_ACF, freq_windows = calculate_bidimensional_ACF(normalized_spectrum.frequency.value,normalized_spectrum.power.value,acf_parameters,self.cp.acf_sliding_window) 
-        smooth_ACF, ACF, freq_ACF = collapsed_ACF(_2D_ACF,freq_windows,self.cp.acf_sliding_window)
-        numax_2DACF, numax_sig_2DACF = numax_estimate_ACF(smooth_ACF, freq_ACF, numax_scaling, self.cp.max_acf_fit_iteration, self.cp.n_sigma_numax_acf)
+        start = t.perf_counter()
+        normalized_power, _ = calculate_relative_power(freq, psd)
+        two_dim_ACF_results = calculate_bidimensional_ACF(freq, normalized_power, overlap_scales, width_factors, min_freq) 
+        CACF_results = collapse_ACF(two_dim_ACF_results, smoothing_factors)
+        CACF_results = evaluate_FAPs(CACF_results, self.lc_length)
+        numax_2DACF, numax_sig_2DACF, CACF_results = numax_estimate_ACF(CACF_results, numax_scaling, self.cp.max_acf_fit_iterations, self.cp.n_sigma_numax_acf)
+        end = t.perf_counter()
+
+        if self.cp.print_on_screen:
+            print(f" 2DACF computation time: {end - start:.3f} seconds")
 
 
         # Make an evaluation of a numax guess using the Coefficients of variation (Bell et al. 2018).
         
-        freq_CoV, CoV, faps_CoV = bin_spectrum(freq, psd, self.cp.cov_overlap_factor)
-        smooth_CoV = smooth_CoV_values(freq_CoV, CoV)
-        numax_CoV, numax_sig_CoV, _, _ = numax_estimate_CoV(freq_CoV, smooth_CoV, CoV, faps_CoV, numax_scaling)
+        start = t.perf_counter()
+        CoV_results = calculate_CoVs(freq, psd, overlap_scales, width_factors, min_freq)
+        CoV_results = smooth_CoVs(CoV_results, smoothing_factors)
+        CoV_results = evaluate_FAPs(CoV_results, self.lc_length)
+        numax_CoV, numax_sig_CoV, CoV_results = numax_estimate_CoV(CoV_results, numax_scaling)
+        end = t.perf_counter()
 
-        if (numax_CoV == np.nan or numax_CoV < 0): 
-            numax_CoV = 0.
-            numax_sig_CoV = 0.
-            weights[1] = 0.0
+        if self.cp.print_on_screen:
+            print(f" CoV computation time: {end - start:.3f} seconds")
 
         if (numax_2DACF == np.nan or numax_2DACF < 0):
             numax_2DACF = 0.
             numax_sig_2DACF = 0.
             weights[0] = 0.0
 
-        self.freq_ACF = freq_ACF
-        self.ACF = ACF
-        self.smooth_ACF = smooth_ACF
-        self.freq_CoV = freq_CoV
-        self.CoV = CoV
-        self.smooth_CoV = smooth_CoV
-        self.faps_CoV = faps_CoV
+        if (numax_CoV == np.nan or numax_CoV < 0): 
+            numax_CoV = 0.
+            numax_sig_CoV = 0.
+            weights[1] = 0.0
+
+        self.ACF_results = CACF_results
+        self.CoV_results = CoV_results
 
         self.numax_2DACF = numax_2DACF
         self.numax_sig_2DACF = numax_sig_2DACF
@@ -251,7 +255,7 @@ class Background(FamedStar):
         if len(tmp_nonzero) > 1:
             numax_sig_guess = np.sqrt(np.cov(numaxes, aweights=gaussian_weights*weights))/np.sqrt(len(gaussian_weights)-1)
         elif weights[2] == 0:
-            numax_sig_guess = numaxes_sig[tmp_nonzero]
+            numax_sig_guess = float(numaxes_sig[tmp_nonzero])
         elif weights[2] != 0:
             numax_sig_guess = numax_guess*0.1 # Consider a nominal 10% uncertainty if no other sources are available
 
@@ -283,10 +287,17 @@ class Background(FamedStar):
         self.numax_final_weights = gaussian_weights*weights/np.max(gaussian_weights*weights)
         self.numax_guess = numax_guess
         self.numax_sig_guess = numax_sig_guess
-       
+      
         if self.cp.print_on_screen:
-            print(f" {Fore.LIGHTYELLOW_EX}2D ACF nuMax:{Style.RESET_ALL}",ufloat(numax_2DACF,numax_sig_2DACF),"uHz")
-            print(f" {Fore.LIGHTYELLOW_EX}CoV nuMax:{Style.RESET_ALL}",ufloat(numax_CoV,numax_sig_CoV),"uHz")
+            if numax_sig_2DACF != 0:
+                print(f" {Fore.LIGHTYELLOW_EX}2D ACF nuMax:{Style.RESET_ALL}",ufloat(numax_2DACF,numax_sig_2DACF),"uHz")
+            else:
+                print(f" {Fore.LIGHTYELLOW_EX}2D ACF nuMax: {Style.RESET_ALL}{numax_2DACF:.2f} uHz")
+            if numax_sig_CoV != 0:
+                print(f" {Fore.LIGHTYELLOW_EX}CoV nuMax:{Style.RESET_ALL}",ufloat(numax_CoV,numax_sig_CoV),"uHz")
+            else:
+                print(f" {Fore.LIGHTYELLOW_EX}CoV nuMax: {Style.RESET_ALL}{numax_CoV:.2f} uHz")
+            
             print(f" {Fore.LIGHTYELLOW_EX}SR nuMax:{Style.RESET_ALL}",numax_scaling,"uHz")
             print(f" {Fore.LIGHTGREEN_EX}Final guess for nuMax:{Style.RESET_ALL}",ufloat(numax_guess,numax_sig_guess),"uHz") 
             print(" ")
@@ -303,18 +314,34 @@ class Background(FamedStar):
 
         # Load the background model names and corresponding subfolder names from configuring file
         
-        model_name = ['']*len(self.cp.bkg_model_names)
-        subdir = ['']*len(self.cp.bkg_subdir_names)
+        if self.numax_guess <= self.cp.low_numax_threshold:
+            if self.cp.print_on_screen:
+                print(f" Including colored noise term in the background models being tested because the star has a numax below {Fore.LIGHTCYAN_EX}{self.cp.low_numax_threshold:.2f}{Style.RESET_ALL} uHz")
+            model_name = ['']*len(self.cp.bkg_model_names_low_numax)
+            subdir = ['']*len(self.cp.bkg_subdir_names_low_numax)
         
-        i=0
-        for key in self.cp.bkg_model_names:
-            model_name[i] = self.cp.bkg_model_names[key]
-            i+=1
+            i=0
+            for key in self.cp.bkg_model_names_low_numax:
+                model_name[i] = self.cp.bkg_model_names_low_numax[key]
+                i+=1
 
-        i=0
-        for key in self.cp.bkg_subdir_names:
-            subdir[i] = self.cp.bkg_subdir_names[key]
-            i+=1
+            i=0
+            for key in self.cp.bkg_subdir_names_low_numax:
+                subdir[i] = self.cp.bkg_subdir_names_low_numax[key]
+                i+=1
+        else:
+            model_name = ['']*len(self.cp.bkg_model_names)
+            subdir = ['']*len(self.cp.bkg_subdir_names)
+            
+            i=0
+            for key in self.cp.bkg_model_names:
+                model_name[i] = self.cp.bkg_model_names[key]
+                i+=1
+
+            i=0
+            for key in self.cp.bkg_subdir_names:
+                subdir[i] = self.cp.bkg_subdir_names[key]
+                i+=1
 
         model_name_total = []
         subdir_total = []
@@ -332,16 +359,17 @@ class Background(FamedStar):
         
         model_name = np.array(model_name)
         subdir = np.array(subdir)
+
         model_name_total = np.array(model_name_total)
         subdir_total = np.array(subdir_total)
 
         self.flag_input_numax_fit = False
         if numax == None:
             if self.cp.print_on_screen:
-                print(" The nuMax estimate obtained from a preliminary analysis of the PSD is being used for the fitting process.")
+                print(" The nuMax estimate obtained from a preliminary analysis of the PSD is being used for the fitting process.\n")
         else:
             if self.cp.print_on_screen:
-                print(" Using the input nuMax value to set up the fitting of the PSD.")
+                print(" Using the input nuMax value to set up the fitting of the PSD.\n")
             self.flag_input_numax_fit = True
             self.flag_input_numax_guess = False
             self.numax_guess = numax
@@ -364,13 +392,64 @@ class Background(FamedStar):
                 print(f" {Fore.LIGHTRED_EX}It is not possible to use the averaged PSD for the analysis of this star, its nuMax is too low.\n{Style.RESET_ALL}") 
 
         flag_averaged_psd = False
-        if (self.n_lc_chunks > 1) and (self.numax_guess > min_allowed_freq): flag_averaged_psd = True
+        if (self.n_lc_chunks >= 5) and (self.numax_guess > min_allowed_freq): flag_averaged_psd = True
+
+        flag_low_numax_chunk_length = False
+        flag_high_numax_chunk_length = False
 
         if flag_averaged_psd:
             star_id = self.star_id + '_avg'
+
+            # For very low-numax stars, check if a longer chunk timespan in the averaged PSD provides a better match with the full PSD.
+            if self.numax_guess <= self.cp.low_numax_threshold:
+                data_dir = str(self.cp.background_data_dir) + '/'
+                freq, psd = bkg.get_background_data(self.catalog_id, self.star_id, data_dir)
+                freq_avg, psd_avg = bkg.get_background_data(self.catalog_id, star_id, data_dir)
+           
+                dnu = astero.compute_dnu_scaling(self.numax_guess) 
+                freqbin = np.median(np.diff(freq))
+                width = np.round(dnu/freqbin)
+                win_len=int(width)
+                if win_len % 2 == 0: win_len += 1
+                
+                psd_smth = smooth(psd,window_len=win_len,window='flat')
+                psd_avg_interp = interp1d(freq_avg,psd_avg,fill_value='extrapolate',bounds_error=False)(freq)
+                psd_ratio_smth = smooth(psd_avg_interp/psd_smth,window_len=win_len,window='flat')
+                tmp = np.where(freq > self.numax_guess)[0]
+                
+                if len(tmp) > 0:
+                    mean_ratio_short = np.mean(psd_ratio_smth[tmp])
+                    n_lc_chunks = bkg.prepare_background_data(self.catalog_id,self.star_id,self.cp.diamonds_path,self.cp.lc_subdir,self.cp.lc_chunk_length_low_numax,print_on_screen=False)
+                    freq_avg, psd_avg = bkg.get_background_data(self.catalog_id, star_id, data_dir)
+                    
+                    psd_avg_interp = interp1d(freq_avg,psd_avg,fill_value='extrapolate',bounds_error=False)(freq)
+                    psd_ratio_smth = smooth(psd_avg_interp/psd_smth,window_len=win_len,window='flat')
+                    tmp = np.where(freq > self.numax_guess)[0]
+                    mean_ratio_long = np.mean(psd_ratio_smth[tmp])
+
+                    deviation = (mean_ratio_short-mean_ratio_long)/mean_ratio_short
+                    if deviation < 0.2:
+                        self.n_lc_chunks = bkg.prepare_background_data(self.catalog_id,self.star_id,self.cp.diamonds_path,self.cp.lc_subdir,self.cp.lc_chunk_length,print_on_screen=False)
+                    else:
+                        flag_low_numax_chunk_length = True
+                        self.n_lc_chunks = n_lc_chunks
+                        self.cp.lc_chunk_length = self.cp.lc_chunk_length_low_numax
+
+            # For stars with a large number of data bins (high Nyquist frequency), apply a smaller timespan for the chunks in order
+            # to improve the computational speed
+            if self.nyquist > 500.0 and self.numax_guess > 300.0:
+                flag_high_numax_chunk_length = True
+                self.n_lc_chunks = bkg.prepare_background_data(self.catalog_id,self.star_id,self.cp.diamonds_path,self.cp.lc_subdir,self.cp.lc_chunk_length_high_numax,print_on_screen=False)
+                self.cp.lc_chunk_length = self.cp.lc_chunk_length_high_numax
+
             background_star_dir = Path(str(self.cp.background_star_dir) + '_avg')
             if self.cp.print_on_screen:
-                print(f" Using a chunk length of{Fore.LIGHTCYAN_EX} {self.cp.lc_chunk_length} {Style.RESET_ALL}days, a total of{Fore.LIGHTCYAN_EX} {self.n_lc_chunks} {Style.RESET_ALL}chunks were used to evaluate the averaged PSD.\n")
+                if flag_low_numax_chunk_length:
+                    print(f" Low nuMax star. Using an extended chunk length of{Fore.LIGHTCYAN_EX} {self.cp.lc_chunk_length} {Style.RESET_ALL}days, a total of{Fore.LIGHTCYAN_EX} {self.n_lc_chunks} {Style.RESET_ALL}chunks were used to evaluate the averaged PSD.\n")
+                elif flag_high_numax_chunk_length:
+                    print(f" High nuMax star. Using a reduced chunk length of{Fore.LIGHTCYAN_EX} {self.cp.lc_chunk_length} {Style.RESET_ALL}days, a total of{Fore.LIGHTCYAN_EX} {self.n_lc_chunks} {Style.RESET_ALL}chunks were used to evaluate the averaged PSD.\n")
+                else:
+                    print(f" Using a chunk length of{Fore.LIGHTCYAN_EX} {self.cp.lc_chunk_length} {Style.RESET_ALL}days, a total of{Fore.LIGHTCYAN_EX} {self.n_lc_chunks} {Style.RESET_ALL}chunks were used to evaluate the averaged PSD.\n")
         else:
             star_id = self.star_id
             background_star_dir = self.cp.background_star_dir
@@ -412,7 +491,7 @@ class Background(FamedStar):
             max_evidence_index = np.argmax(ln_evidence)
             max_evidence = np.max(ln_evidence)
             second_max_evidence = np.sort(ln_evidence)[len(ln_evidence)-2]
-            second_max_evidence_index = int(np.where(ln_evidence == second_max_evidence)[0])
+            second_max_evidence_index = int(np.where(ln_evidence == second_max_evidence)[0][0])
 
             ln_max_evidence_array[it] = max_evidence
             ln_second_max_evidence_array[it] = second_max_evidence
@@ -433,7 +512,7 @@ class Background(FamedStar):
         
         best_model_name = best_model_name_array[best_bayes_factor_index]
         second_best_model_name = second_best_model_name_array[best_bayes_factor_index]
-        best_model_index = int(np.where(model_name == best_model_name)[0])
+        best_model_index = int(np.where(model_name == best_model_name)[0][0])
         best_model_subdir = subdir[best_model_index]
 
         if self.cp.print_on_screen:
@@ -456,6 +535,7 @@ class Background(FamedStar):
                 print(f" Now running the complete fit only for the best model using the {Fore.LIGHTRED_EX}Full PSD{Style.RESET_ALL}.\n") 
 
         if not os.path.isfile(background_star_dir/best_model_subdir/'background_computationParameters.txt') or force:
+            
             if self.cp.numax_prior_type == 'gaussian':
                 bkg.set_background_priors(self.catalog_id, star_id, self.cp.dp_bkg, self.numax_guess, best_model_name, 
                                           numax_sig=self.numax_sig_guess*self.cp.n_sigma_prior_adjust, subdir=best_model_subdir, root_path=self.cp.diamonds_path)
@@ -467,24 +547,6 @@ class Background(FamedStar):
                                                                  self.cp.diamonds_path, low_threshold=self.cp.low_frequency_threshold_fit, 
                                                                  high_threshold=self.cp.high_frequency_threshold_fit, pca_flag=self.cp.pca_activated)
       
-
-        # If the averaged PSD was used for obtaining a first full parameter estimation of the best model free parameters, then
-        # execute a new fit with narrower priors using the full length PSD (only if required from input and if the averaged PSD
-        # was used previously).
-
-#!!!!!!!!!!!
-#        if flag_averaged_psd:
-#            if not os.path.isfile(self.cp.background_star_dir/best_model_subdir/'background_computationParameters.txt') or force:
-#                bkg.improve_priors(self.catalog_id, self.star_id, star_id, subdir=best_model_subdir, 
-#                                       root_path=self.cp.diamonds_path, min_freq=min_allowed_freq, n_sigma_prior_adjust=self.cp.n_sigma_prior_adjust,
-#                                       numax_prior_type=self.cp.numax_prior_type)
-#                flag_computation_completed = diamonds.run_background(self.catalog_id, self.star_id, best_model_subdir, best_model_name, 
-#                                                                     self.cp.diamonds_path,low_threshold=self.cp.low_frequency_threshold_fit, 
-#                                                                     high_threshold=self.cp.high_frequency_threshold_fit, pca_flag=self.cp.pca_activated)
-#
-#        ln_evidence_full = np.loadtxt(self.cp.background_star_dir/best_model_subdir/'background_evidenceInformation.txt',usecols=(0,))
-#        envelope_detection_probability = 1.0
-
 
         # Extract the final estimates of the free parameters (including error bars). 
 
@@ -694,12 +756,12 @@ class Background(FamedStar):
         parameter_labels = bkg.print_background_params(self.catalog_id, star_id, subdir=best_model_subdir, root_path=self.cp.diamonds_path)
 
         with open(background_filename, 'w') as f:
-            f.write('# nuMax 2D ACF (uHz), nuMax CoV (uHz), nuMax scaling (uHz), nuMax fit (uHz), logg (dex), Teff (K), DeltaNu_ACF (uHz), DeltaNu_ACF_sig (uHz), Amax (ppm), Amax_sig (uHz), N_LC_chunks, Envelope detection probability, Background model name, Flag Averaged PSD used (0 = Full PSD, 1 = Averaged PSD), Flag Granulation Visible (0 = No, 1 = Yes), Flag Meso-Granulation Visible (0 = No, 1 = Yes)\n')
-            f.write('{:.3f}  {:.3f}  {:.3f}  {:.3f}  {:.2f}  {:.1f}  {:.3f}  {:.3f}  {:.2f}  {:.2f}  {:d}  {:f}  {:s}  {:d}  {:d}  {:d}\n'.format(self.numax_2DACF,self.numax_CoV,
-                                                                                                                              self.numax_scaling,self.numax, self.input_logg,self.input_teff,dnu_acf,
+            f.write('# nuMax 2D ACF (uHz), nuMax CoV (uHz), nuMax SR/IG (uHz), nuMax FG (uHz), logg (dex), Teff (K), DeltaNu_ACF (uHz), DeltaNu_ACF_sig (uHz), Amax (ppm), Amax_sig (uHz), N_LC_chunks, LC length (days), Envelope detection probability, Envelope SNR, Background model name, Background subdir, Flag Averaged PSD used (0 = Full PSD, 1 = Averaged PSD), Flag Granulation Visible (0 = No, 1 = Yes), Flag Meso-Granulation Visible (0 = No, 1 = Yes)\n')
+            f.write('{:.3f}  {:.3f}  {:.3f}  {:.3f}  {:.2f}  {:.1f}  {:.3f}  {:.3f}  {:.2f}  {:.2f}  {:d}  {:.2f}  {:f}  {:.2f}  {:s}  {:s}  {:d}  {:d}  {:d}\n'.format(self.numax_2DACF,self.numax_CoV,
+                                                                                                                              self.numax_scaling,self.numax_guess, self.input_logg,self.input_teff,dnu_acf,
                                                                                                                               dnu_acf_sig,amax,amax_sig,
-                                                                                                                              int(self.n_lc_chunks),envelope_detection_probability,
-                                                                                                                              best_model_name,flag_averaged_psd,flag_gran_detected,flag_meso_detected))
+                                                                                                                              int(self.n_lc_chunks),self.lc_length,envelope_detection_probability,self.snr_oscillations,
+                                                                                                                              best_model_name,best_model_subdir,flag_averaged_psd,flag_gran_detected,flag_meso_detected))
 
             # Save the estimates of each free parameter of the identified background model.
 

@@ -2,6 +2,9 @@ import numpy as np
 import os
 import subprocess
 
+from colorama import init as colorama_init
+from colorama import Fore
+from colorama import Style
 from . import asteroseismic_functions as astero
 from . import background_functions as bkg
 
@@ -160,18 +163,39 @@ def get_background(catalog_id, star_id, background_results_dir, background_run_n
     """
     bg_name_list = np.array(['Flat','Original','OneHarvey','OneHarveyColor','TwoHarvey','TwoHarveyColor','ThreeHarvey','ThreeHarveyColor'])
 
-    if external_background_results_dir == '-99':
-        # Read background model fitted parameters obtained by the Background code extension of DIAMONDS
-        print(' Reading background fit result from subfolder', str(background_run_number).zfill(2))
-        results_dir = str(background_results_dir) + '/' + catalog_id + star_id + '/' + str(background_run_number).zfill(2) + '/'
-        bg_par, _, _ = bkg.get_background_params(catalog_id, star_id, results_dir)
+    flag_avgpsd = 0
 
-        # Read background model name
-        if os.path.isfile(background_results_dir/(catalog_id + star_id)/str(background_run_number).zfill(2)/'background_computationParameters.txt'):
-            bg_name = bkg.get_background_name(catalog_id, star_id, results_dir)
+    if external_background_results_dir == '-99':
+        # First check if there is a background solution obtained from the BACKGROUND module of FAMED
+        results_dir = str(background_results_dir) + '/' + catalog_id + star_id + '/summary/'
+        
+        all_files = os.listdir(results_dir)
+        filtered_files = list(filter(lambda x : (star_id in x) and ('model' in x), all_files))
+        
+        if len(filtered_files) > 0:
+            background_summary_filename = filtered_files[0]
+            # Read background model name
+            config = np.loadtxt(results_dir + background_summary_filename,max_rows=1,dtype='str',comments='#')
+            bg_name = config[14]
+            background_run_number = config[15]
+            flag_avgpsd = int(config[16])
+
+            # Read background model fitted parameters obtained by the Background code extension of DIAMONDS
+            print(f' Reading background fit result from {Fore.LIGHTGREEN_EX}BACKGROUND{Style.RESET_ALL} module solution {Fore.LIGHTYELLOW_EX}{background_run_number}{Style.RESET_ALL}\n')
+            bg_par = np.loadtxt(results_dir + background_summary_filename,skiprows=2, usecols=(0,))
+
         else:
-            config = np.loadtxt(background_results_dir/(catalog_id + star_id)/str(background_run_number).zfill(2)/'background_configuringParameters.txt',dtype='str',comments='#')
-            bg_name = config[-2]
+            # Read background model fitted parameters obtained by the Background code extension of DIAMONDS
+            print(' Reading background fit result from subfolder' + str(background_run_number).zfill(2) + '\n')
+            results_dir = str(background_results_dir) + '/' + catalog_id + star_id + '/' + str(background_run_number).zfill(2) + '/'
+            bg_par, _, _ = bkg.get_background_params(catalog_id, star_id, results_dir)
+
+            # Read background model name
+            if os.path.isfile(background_results_dir/(catalog_id + star_id)/str(background_run_number).zfill(2)/'background_computationParameters.txt'):
+                bg_name = bkg.get_background_name(catalog_id, star_id, results_dir)
+            else:
+                config = np.loadtxt(background_results_dir/(catalog_id + star_id)/str(background_run_number).zfill(2)/'background_configuringParameters.txt',dtype='str',comments='#')
+                bg_name = config[-2]
 
         # Apply the following in case the background name is not listed among the
         # computation parameters of the Background fit (e.g. an older version of
@@ -187,19 +211,20 @@ def get_background(catalog_id, star_id, background_results_dir, background_run_n
     else:
         # In this case the user has required to adopt an external background, not fitted using the Background code extension of Diamonds.
         # Read background model fitted parameters and background name
-        print(' Using an external background fit provided by the user')
+        print(f' {Fore.LIGHTYELLOW_EX}Using an external background fit provided by the user{Style.RESET_ALL}\n')
         
         bg_variables = np.loadtxt(external_background_results_dir/(catalog_id + star_id + external_background_filename_suffix),dtype='str')
         bg_name = bg_variables[0]
         tmp_match = np.where(bg_name_list == bg_name)[0]
 
         if len(tmp_match) < 1:
-            raise NameError(' There is no background model recognized by PeakBagging with the name ' + bg_name)
+            raise NameError(f' {Fore.LIGHTRED_EX}There is no background model recognized by PeakBagging with the name {bg_name}{Style.RESET_ALL}')
         else:
             bg_par = bg_variables[1:].astype(np.float)
 
     bgp = {'parameters':    bg_par,
-           'name':          bg_name}
+           'name':          bg_name,
+           'flag_avgpsd':   flag_avgpsd}
 
     return bgp
 
@@ -269,10 +294,11 @@ def set_peakbagging(catalog_id, star_id, bgp, diamonds_path, background_data_dir
     peakbagging_results_dir = diamonds_path/'PeakBagging'/'results'
     peakbagging_data_dir  = diamonds_path/'PeakBagging'/'data'
     bg_par = bgp['parameters']
+    flag_avgpsd = bgp['flag_avgpsd']
 
     if not os.path.isfile(peakbagging_data_dir/(catalog_id + star_id + '.txt')) or force:
        
-        # Check whether the background fit has to be read from an external source 
+        # Check whether the PSD dataset has to be read from an external source 
         if external_background_results_dir == '-99':
             freq,psd = np.loadtxt(background_data_dir/(catalog_id + star_id + '.txt')).T
         else:
@@ -336,7 +362,10 @@ def set_peakbagging(catalog_id, star_id, bgp, diamonds_path, background_data_dir
 
     if not os.path.isfile(peakbagging_results_dir/(catalog_id + star_id)/'NyquistFrequency.txt'):
         if external_background_results_dir == '-99':
-            subprocess.call(('cp {} {}'.format(background_results_dir/(catalog_id + star_id)/'NyquistFrequency.txt',peakbagging_results_dir/(catalog_id + star_id))),shell=True)
+            if flag_avgpsd == 0:
+                subprocess.call(('cp {} {}'.format(background_results_dir/(catalog_id + star_id)/'NyquistFrequency.txt',peakbagging_results_dir/(catalog_id + star_id))),shell=True)
+            else:
+                subprocess.call(('cp {} {}'.format(background_results_dir/(catalog_id + star_id + '_avg')/'NyquistFrequency.txt',peakbagging_results_dir/(catalog_id + star_id))),shell=True)
         else:
             subprocess.call(('cp {} {}'.format(external_background_results_dir/(catalog_id + star_id + '_NyquistFrequency.txt'),peakbagging_results_dir/(catalog_id + star_id)/'NyquistFrequency.txt')),shell=True)
 

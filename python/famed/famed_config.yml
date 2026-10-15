@@ -16,16 +16,20 @@ PLOTTING:
         text2:  'lime'
         text3: 'cyan'
         text4: 'white'
+        xtick_color: 'white'
+        ytick_color: 'white'
         epsi_line: 'gold'
         epsi_dots: 'darkgrey'
         epsi_edge: 'white'
         epsi_mark: 'deepskyblue'
         epsi_mark2: 'hotpink'
-        acf_line: 'red'
+        acf_line: 'lightgrey'
+        acf_line_fit: 'red'
         acf_pos1: 'lime'
         acf_pos2: 'red'
         numax_arrow: 'cornflowerblue'
         nested_dots: 'red'
+        cov_acf_line: 'lightgrey'
         psd_psd: 'grey'
         psd_spsd: 'cyan'
         psd_spsd0: 'yellow'
@@ -57,16 +61,20 @@ PLOTTING:
         text2:  'limegreen'
         text3: 'cornflowerblue'
         text4: 'black'
+        xtick_color: 'black'
+        ytick_color: 'black'
         epsi_line: 'darkorange'
         epsi_dots: 'darkgrey'
         epsi_edge: 'white'
         epsi_mark: 'dodgerblue'
         epsi_mark2: 'purple'
-        acf_line: 'red'
+        acf_line: 'grey'
+        acf_line_fit: 'red'
         acf_pos1: 'green'
         acf_pos2: 'red'
         numax_arrow: 'cornflowerblue'
         nested_dots: 'red'
+        cov_acf_line: 'darkgrey'
         psd_psd: 'grey'
         psd_spsd: 'lightskyblue'
         psd_spsd0: 'khaki'
@@ -91,7 +99,21 @@ PLOTTING:
         asef_mec: 'dimgrey'
         asef_err: 'dimgrey'
 # DIAMONDS PARAMETERS
-DIAMONDS: 
+DIAMONDS:
+    bkg:
+        n_live: 500
+        n_live_end: 500
+        n_live_test: 1000
+        n_live_end_test: 1000
+        max_draw_attempts: 50000
+        n_initial_it: 1000
+        n_it_same_clust: 50
+        enlarg_fraction: 2.00
+        shrinking_rate: 0.0
+        termination_factor: 1.0
+        max_nested_it_test: 5000
+        min_ncluster: 3
+        max_ncluster: 6
     isla:
         n_live: 2000
         n_live_end: 2000
@@ -132,3 +154,26 @@ DIAMONDS:
         max_nested_it: 4000
         min_ncluster: 1
         max_ncluster: 3              
+BACKGROUND:
+    model_names:
+        model1: 'Flat'
+        model2: 'OneHarvey'
+        model3: 'TwoHarvey'
+        model4: 'ThreeHarvey'
+        #model5: 'Original'
+    model_names_low_numax:
+        model1: 'Flat'
+        model2: 'OneHarveyColor'
+        model3: 'TwoHarveyColor'
+        model4: 'ThreeHarvey'
+    subdir_names:
+        subdir1: 'fg'
+        subdir2: '1hg'
+        subdir3: '2hg'
+        subdir4: '3hg'
+        #subdir5: 'org'
+    subdir_names_low_numax:
+        subdir1: 'fg'
+        subdir2: '1hcg'
+        subdir3: '2hcg'
+        subdir4: '3hg'

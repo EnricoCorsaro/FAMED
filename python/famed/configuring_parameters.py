@@ -89,10 +89,17 @@ class ConfiguringParameters(object):
             self.dp_slid[key] = diamonds['slid'][key]
 
         # Set BACKGROUND parameters for different background models
-        background = params['BACKGROUND'] 
+        background = params['BACKGROUND']
+         
         self.bkg_model_names = dict()
         for key in background['model_names']:
             self.bkg_model_names[key] = background['model_names'][key]
+        self.bkg_model_names_low_numax = dict()
+        for key in background['model_names_low_numax']:
+            self.bkg_model_names_low_numax[key] = background['model_names_low_numax'][key]
         self.bkg_subdir_names = dict()
         for key in background['subdir_names']:
             self.bkg_subdir_names[key] = background['subdir_names'][key]
+        self.bkg_subdir_names_low_numax = dict()
+        for key in background['subdir_names_low_numax']:
+            self.bkg_subdir_names_low_numax[key] = background['subdir_names_low_numax'][key]

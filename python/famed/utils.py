@@ -31,6 +31,31 @@ def gaussian_func(x, a, x0, sigma, c1, c2, c3):
     return a*np.exp(-(x-x0)**2/(2*sigma**2)) + c1 + c2*x + c3*x**2
 
 
+def gaussian_func_flat(x, a, x0, sigma, c):
+    """
+    Compute Gaussian function with a flat component included.
+
+    Parameters
+    ----------
+    x : array
+        Array of values at which to evaluate the function.
+    a : float
+        Height of the Gaussian function.
+    x0 : float
+        Location of Gaussian function.
+    sigma : float
+        Width of Gaussian function.
+    c1 : float
+        Flat constant level.
+    
+    Returns
+    -------
+    array
+        Gaussian function
+    """
+    return a*np.exp(-(x-x0)**2/(2*sigma**2)) + c
+
+
 def gaussian_func_simple(x, a, x0, sigma):
     """
     Compute Gaussian function without any bakground terms.

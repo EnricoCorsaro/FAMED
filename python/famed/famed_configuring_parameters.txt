@@ -3,6 +3,7 @@
 # -----------------------------------------------------------------------------------------
 root_path YOUR_LOCAL_ROOT_PATH_HERE/
 famed_path YOUR_LOCAL_ROOT_PATH_HERE/FAMED/python/famed/
+lc_subdir lightcurves
 global_subdir global
 isla_subdir isla
 pb_subdir pb
@@ -10,12 +11,6 @@ complete_subdir cmplt
 as_subdir as
 figs_subdir figs
 summary_subdir summary
-save_complete_lists 0
-save_png 1
-save_eps 0
-plot_total_solution 1
-print_on_screen 1
-save_progress_pickle 1
 prior_filename prior_hyperParameters
 background_run_number 00
 n_threads 12
@@ -24,18 +19,72 @@ background_data_dir -99
 background_results_dir -99
 external_background_results_dir -99
 external_background_filename_suffix _backgroundParameters.txt
+# -----------------------------------------------------------------------------------------
+# output streams options
+# -----------------------------------------------------------------------------------------
+save_complete_lists 0
+save_png 1
+save_eps 0
+plot_total_solution 1
+print_on_screen 1
+save_progress_pickle 1
 #
 # -----------------------------------------------------------------------------------------
 # solar reference parameters for asteroseismic scaling
 # -----------------------------------------------------------------------------------------
+logg_sun 4.43775
 teff_sun 5777.0
 dnu_sun 134.9
 numax_sun 3150.0
 #
 # -----------------------------------------------------------------------------------------
+# Background fitting
+# -----------------------------------------------------------------------------------------
+subplot_parameter1 0
+subplot_parameter2 -2
+lc_chunk_length 90.
+lc_chunk_length_low_numax 120.
+lc_chunk_length_high_numax 30.
+acf_overlap_scale_1 6
+acf_overlap_scale_2 10
+acf_overlap_scale_3 20
+acf_width_factor_1 0.8
+acf_width_factor_2 1.0
+acf_width_factor_3 1.5
+acf_width_factor_4 2.0
+acf_smoothing_factor_1 0.5
+acf_smoothing_factor_2 1.0
+acf_smoothing_factor_3 1.5
+acf_min_freq_1min 100
+acf_min_freq_2min 10
+acf_min_freq_30min 1
+max_acf_fit_iterations 3
+n_sigma_numax_acf 2
+cov_overlap_factor 100
+cov_acf_plot_scale linear
+weight_acf 1.
+weight_cov 1.
+weight_scaling 1.
+n_sigma_numax_outlier 2.0
+low_numax_threshold 10.0
+n_iterations_model_selection 3
+numax_prior_type gaussian
+min_freq_multiplication_factor 10.0
+n_sigma_prior_adjust 3.0
+low_frequency_threshold_fit 0.0
+high_frequency_threshold_fit 0.0
+pca_activated 0
+envelope_detection_test_activated 1
+envelope_detection_probability_threshold 0.993
+dnu_fraction_psd_smoothing_acf 20.
+upper_dnu_range_fraction 1.2
+lower_dnu_range_fraction 0.8
+coefficient_mode_density 3.04
+#
+# -----------------------------------------------------------------------------------------
 # Multi-modal sampling production 
 # -----------------------------------------------------------------------------------------
-n_sigma_envelope 4.5
+n_sigma_envelope 3.0
 n_sigma_envelope_cl 2.5
 n_sigma_envelope_tip 1.2
 n_dnu_envelope 5.0
@@ -206,12 +255,12 @@ dnu_mixed_modes_separation_scaling 16.
 # -----------------------------------------------------------------------------------------
 # Detailed fitting
 # -----------------------------------------------------------------------------------------
-upper_prior_amp_fraction_ms 1.4
-upper_prior_amp_fraction_rg 0.6
+upper_prior_amp_fraction_ms 1.1
+upper_prior_amp_fraction_rg 0.3
 upper_prior_amp_fraction_sinc 0.3
-lower_prior_amp_fraction 0.1
-upper_prior_fwhm_radial_fraction_ms 1.2
-upper_prior_fwhm_radial_fraction_rg 0.4
+lower_prior_amp_fraction 0.01
+upper_prior_fwhm_radial_fraction_ms 1.0
+upper_prior_fwhm_radial_fraction_rg 0.25
 upper_prior_fwhm_radial_fraction_sinc 0.25
 #
 # -----------------------------------------------------------------------------------------
