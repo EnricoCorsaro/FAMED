@@ -40,11 +40,13 @@ numax_sun 3150.0
 # -----------------------------------------------------------------------------------------
 # Background fitting
 # -----------------------------------------------------------------------------------------
+integration_frequency 0.0
 subplot_parameter1 0
 subplot_parameter2 -2
 lc_chunk_length 90.
 lc_chunk_length_low_numax 120.
 lc_chunk_length_high_numax 30.
+minimum_allowed_chunks 5
 acf_overlap_scale_1 6
 acf_overlap_scale_2 10
 acf_overlap_scale_3 20
@@ -60,7 +62,6 @@ acf_min_freq_2min 10
 acf_min_freq_30min 1
 max_acf_fit_iterations 3
 n_sigma_numax_acf 2
-cov_overlap_factor 100
 cov_acf_plot_scale linear
 weight_acf 1.
 weight_cov 1.
@@ -71,6 +72,7 @@ n_iterations_model_selection 3
 numax_prior_type gaussian
 min_freq_multiplication_factor 10.0
 n_sigma_prior_adjust 3.0
+n_sigma_prior_improve 2.0
 low_frequency_threshold_fit 0.0
 high_frequency_threshold_fit 0.0
 pca_activated 0
