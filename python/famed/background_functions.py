@@ -344,7 +344,7 @@ def compute_amax(catalog_id,star_id,freq,psd,numax,dnu,sdv,int_frequency,subdir,
     params, _, _ = get_background_params(results_dir)
     bg, _, _, _, _, _, _, _, _, _ = background_function(params,freq,int_frequency,model_name)
 
-    # Coefficient for the number of modes per radial mode. 
+    # Coefficient for the number of modes per radial order. 
     #c = 3.04 for Kepler observations
     # c = 4.09 for RV observations
     tmp_range = np.where((freq < numax+(dnu*5)) & (freq > numax-(dnu*5)))[0]

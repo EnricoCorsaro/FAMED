@@ -25,6 +25,16 @@ An example of the standard output plot produced by FAMED in the BACKGROUND modul
 
 - In the central part of the plot we find the result for the estimation of the global maximum oscillation amplitude and the large frequency separation.
 
+In addition to plotting panels, the output window includes a summary of different computation parameters. These parameters are divided into four groups:
+
+- The first block to the left (yellow) indicates the star name, the data folder and the subfolder containing the fitting results and the selected best model name.
+
+- The second block (green) shows all the guess values of :math:`\nu_\mathrm{max}` and the final value obtained from the fit with its corresponding 1-:math:`\sigma` uncertainty.
+
+- The third block (orange) contains the value of :math:`\Delta\nu` from the scaling relation and the value obtained from the :math:`\mbox{ACF}^2` fit, as well as the deviation between the two and the estimation of :math:`A_\mathrm{max}`, with corresponding 1-:math:`\sigma` uncertainties.
+
+- The fourth and last block (white) lists the detection probability of the oscillation envelope, two flags specifying whether the granulation and meso-granulation are visible above the white noise level, the number of chunks used to evaluate the AvgPSD and whether or not the AvgPSD was used, and the SNR of the oscillation envelope.
+
 Figure 2. The standard plot output of the BACKGROUND module. 
     .. image:: https://raw.githubusercontent.com/EnricoCorsaro/FAMED/master/docs/figures/KIC012008916_model_3hg_par_00_08_BACKGROUND.PNG
        :width: 730 px   
