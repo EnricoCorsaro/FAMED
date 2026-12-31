@@ -167,16 +167,16 @@ A factor specifying how many standard deviations are taken into account in order
 * ``cov_acf_plot_scale``
 A label to specify whether the plotting frequency scale of both the collapsed 2DACF and CoV spectra must be in linear or logarithmic scale. Default value is set to ``linear``, meaning that a linear scale is adopted. Choose ``log`` for a logarithmic scale instead, which is more useful for very low :math:`\nu_{max}` stars. 
 
-* ``weight_acf`` 1.
+* ``weight_acf``
 A weight for the evaluation of a weighted mean that assess the reliability of the 2DACF estimate of :math:`\nu_{max}`. Default value is set to 1, meaning that the result is considered as fully reliable.
 
-* ``weight_cov`` 1.
+* ``weight_cov``
 Similar as for the parameter ``weight_acf`` but in the case of the CoV estimate of :math:`\nu_{max}`. Default value is set to 1.
 
-* ``weight_scaling`` 1.
+* ``weight_scaling``
 Similar as for the parameter ``weight_acf`` but in the case of the scaling estimate of :math:`\nu_{max}`. Default value is set to 1.
 
-* ``n_sigma_numax_outlier`` 2.0
+* ``n_sigma_numax_outlier``
 The amount of standard deviations, with the standard deviation obtained from the sample of :math:`\nu_{max}` guesses, above which an individual estimate is considered as an outlier and therefore rejected from the averaging process. Default value is set to 2.0, allowing to improve the evaluation of a final guess.
 
 * ``low_numax_threshold``
@@ -188,38 +188,40 @@ The number of iterations performed for the evaluation of a Bayesian model compar
 * ``numax_prior_type`` gaussian
 The prior type for :math:`\nu_{max}`. Default is set to gaussian meaning that a Normal distribution is used. Alternatively, a uniform prior distribution is adopted, e.g. using the name 'uniform'.
 
-* ``min_freq_multiplication_factor`` 10.0
+* ``min_freq_multiplication_factor``
+A multiplication factor for defining the minimum frequency allowed for assessing the length of the adopted chunk in the evaluation of the AvgPSD. If the time duration of a chunk exceeds in frequency the value of :math:`\nu_{max}` of the star, then no AvgPSD is computed. Default value is set to 10.0. Increase this value to further limit the application of the AvgPSD.
 
 * ``n_sigma_prior_adjust`` 3.0
+The number of times the uncertainty on the final guess for :math:`\nu_{max}` is enlarged to set up the corresponding Gaussian prior (if enable) for the fitting of the best background model. Default value is set to 3.0 to ensure that the prior is not too tight, allowing the nested sampling to converge more smoothly.
 
-* ``n_sigma_prior_improve`` 2.0
+* ``n_sigma_prior_improve``
 The amount of standard deviations, with the standard deviation computed from the actual nested sampling obtained in the first 5000 iterations, used to define new upper and lower bounds on the uniform prior of the free parameters related to amplitude and characteristic frequency of both the low-frequency Harvey-like profile (in case of a model containing 3 Harvey-like profiles) and the colored noise term. Default value is set to 2.0 to obtain narrower prior boundaries than those originally set and at the same time mantain a sufficiently wide range to allow for fully resolving the solution in the parameter space.
 
-* ``low_frequency_threshold_fit`` 0.0
+* ``low_frequency_threshold_fit``
 The minimum frequency value used to fit the power spectrum of the star. Default value is set to 0.0, meaning that no lower limit is adopted.
 
-* ``high_frequency_threshold_fit`` 0.0
+* ``high_frequency_threshold_fit``
 The maximum frequency value used to fit the power spectrum of the star. Default value is set to 0.0, meaning that no upper limit is adopted, which implies that the entire available spectrum is cosidered.
 
-* ``pca_activated`` 0
+* ``pca_activated``
 A flag specifying whether the Principal Component Analysis for the dimensionality reduction has to be activated specifically for the fitting of the background model. Default is set to 0 meaning that PCA is not used. We recommend this option to avoid loss of sensible information during the sampling of the parameter space.
 
-* ``envelope_detection_test_activated`` 1
+* ``envelope_detection_test_activated``
 A flag specifying whether the test for the detection of the oscillation envelope, through the Bayesian model comparison process, has to be executed. Default value is set to 1, meaning that the test is performed. Set it to 0 to deactivate the test.
 
-* ``envelope_detection_probability_threshold`` 0.993
-A reference threshold to deem the oscillation envelope detection sigificant. This value corresponds to a probability of 99.3%, adopted as a strong evidence condition in the Jeffreys' scale of strength for the evidence.
+* ``envelope_detection_probability_threshold``
+A reference threshold to deem the oscillation envelope detection sigificant. Default value is set to 0.993, meaning a probability of 99.3%, adopted as a strong evidence condition in the Jeffreys' scale of strength for the evidence.
 
-* ``dnu_fraction_psd_smoothing_acf`` 20.
+* ``dnu_fraction_psd_smoothing_acf``
 The fraction of :math:`\Delta\nu` to evaluate a smoothing profile used to fit a Gaussian function for the estimation of the centroid. Default value is set to 20, and we recommend to keep this value unchanged.
 
-* ``upper_dnu_range_fraction`` 1.2
+* ``upper_dnu_range_fraction``
 The fraction to define the upper limit of the :math:`\Delta\nu` search range, which is evaluated around the estimated guess from the :math:`\nu_{max}`-:math:`\Delta\nu` relation. Default value is set to 1.2, meaning that a 20% upper deviation is allowed.
 
-* ``lower_dnu_range_fraction`` 0.8
+* ``lower_dnu_range_fraction``
 Similar to the previous parameter but now defining the lower limit of the :math:`\Delta\nu` search range. Default value is set to 0.8, meaning that a -20% lower deviation is allowed.
 
-* ``coefficient_mode_density`` 3.04
+* ``coefficient_mode_density``
 The coefficient defining the effective number of modes per radial order. Default value is set to 3.04 for the case of NASA Kepler photometric observvations. It can be changed depending on the specific sensitivty of the instrumentation to low-degree modes.  
 
 Multi-modal sampling production
