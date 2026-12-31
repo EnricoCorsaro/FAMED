@@ -95,12 +95,12 @@ def CHUNK(catalog_id, star_id, chunk_id=-1, background_run_number=None, force=Tr
 
     if result:
         if chunk_id != -1:
-            print(f'\n\n Now analyzing only CHUNK:{Fore.LIGHTGREEN_EX}',chunk_id,f'{Style.RESET_ALL}\n\n')
+            print(f'\n\n Now analyzing only CHUNK {Fore.LIGHTGREEN_EX}',chunk_id,f'{Style.RESET_ALL}\n\n')
             result = famed_obj.find_islands(chunk_id,force=force)
             if result:
                 famed_obj.make_chunk_plots(chunk_id)
             else:
-                print('CHUNK {} did not run.'.format(chunk_id))
+                print(f'CHUNK {Fore.LIGHTRED_EX}{chunk}{Style.RESET_ALL} did not run.')
         else:
             snr,chunks=result
             chunks = chunks[np.argsort(snr)]

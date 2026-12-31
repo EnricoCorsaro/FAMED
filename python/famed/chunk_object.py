@@ -865,12 +865,13 @@ class Chunk(FamedStar):
                     asef_weights_radial = asef_weights[candidate_radial_index]
                     max_asef_integral_weights = asef_integral_weights[radial_index]
                     max_asef_weights = asef_weights[radial_index]
-                    
+                   
+                    # Inspect the peaks that follow the first identified l=0 one by assessing their integral weights and asef weights with respect to user-defined thresholds. 
                     for kk in range(0,len(candidate_radial_index)):
                         local_index = candidate_radial_index[kk]
                         if ((asef_integral_weights_radial[kk] > max_asef_integral_weights*self.cp.threshold_search_radial_asef_integral) & (asef_weights_radial[kk] > max_asef_weights*self.cp.threshold_search_radial_asef_maximum)):
                             if kk > 0:
-                                if asef_integral_weights_radial[kk] > asef_integral_weights_radial[kk-1]:
+                                if asef_integral_weights_radial[kk] + asef_weights_radial[kk] > asef_integral_weights_radial[kk-1] + asef_weights_radial[kk-1]:
                                     radial_index = local_index
                                 else:
                                     break
@@ -881,7 +882,6 @@ class Chunk(FamedStar):
             freq_sig_radial_chunk = freq_sig1[radial_index]
             low_cut_frequency = freq_radial_chunk - best_dnu*(1.0 + best_alpha*(enn_radial - 0.5 - numax/best_dnu)) + freq_sig_radial/2.0 
   
-            # print('LOW freq 879: ', low_cut_frequency)
             # Make sure that the previous l=0 mode is not included, in case the chunk belongs to the right-end tail of the oscillation envelope.
             # First verify that if a radial mode has been found from previous chunks (to the left side), the low cut frequency is not including it.
            
@@ -935,9 +935,11 @@ class Chunk(FamedStar):
 
                 quadrupole_freq_asymp = freq_radial_chunk - median_d02
                 quadrupole_index = closest(quadrupole_freq_asymp,freq1,index=True)
+
                 if quadrupole_index != radial_index:
                     freq_quadrupole_chunk = freq1[quadrupole_index]
                     freq_sig_quadrupole_chunk = freq_sig1[quadrupole_index]
+                    
                     range_maximum_quadrupole = range_maximum[:,quadrupole_index]
                     range_maximum_radial = range_maximum[:,radial_index]
                     angular_degree[quadrupole_index] = 2
@@ -1344,7 +1346,7 @@ class Chunk(FamedStar):
         # If it is selected, then remove it from the sample of identified frequencies.
         # This could happen for RG and SG stars, where a chunk overlapping with the previous one is used during the computation of the fits.
 
-        tmp_below_radial_double = np.where(freq1 <= low_cut_frequency)[0]
+        tmp_below_radial_double = np.where((freq1 - freq_sig1) <= low_cut_frequency)[0]
         tmp_mask = np.zeros(len(freq1),dtype=bool)
         tmp_mask[tmp_below_radial_double] = True 
         good_freq1_indices = np.arange(len(freq1),dtype=int)[~tmp_mask]
@@ -1495,14 +1497,15 @@ class Chunk(FamedStar):
         # Define a rotation probability array, specifying the probability that the peak is split
         # by rotation. Assume a default no rotation test performed (set to -99), meaning that rotation is assumed not detected 
         # at the:ning (with p_rotation = 0 %). 
-        # Define a duplet probability array, specifying whether the peak is a duplet or not, and assume no duplicity at 
-        # the:ning (set to -99), meaning that the peak is a single peak (p_duplet = 0 %). 
+        # Define a doublet probability array, specifying whether the peak is a doublet or not, and assume no duplicity at 
+        # the:ning (set to -99), meaning that the peak is a single peak (p_doublet = 0 %). 
 
         detection_probability = np.zeros(len(freq1)) - 99.0
         rotation_probability = np.zeros(len(freq1)) - 99.0
         duplicity_probability = np.zeros(len(freq1)) - 99.0
         sinc_profile_flag = np.zeros(len(freq1),dtype=int)
         blending_profile_flag = np.zeros(len(freq1),dtype=int)
+        asymmetric_rotation_profile_flag = np.zeros(len(freq1),dtype=int)
 
         if force:
             delete_filenames = glob.glob(str(self.star_dir/self.cp.pb_subdir/('detectionProbability_'+ run + '*.txt')))
@@ -1858,7 +1861,7 @@ class Chunk(FamedStar):
 
         # At this stage, check for the presence of dipole mode(s), and subsequently l=3.
         # Distinguish red giant stars from subgiants and main sequence (White et al. 2011). 
-        # If the star is hot (F-type, Teff > 6300 K), its Dnu will be smaller as compared to G-type star in same relative evolutionary stage.
+        # If the star is hot (F-type, Teff > 6300 K), its Dnu will be smaller as compared to G-type star in the same relative evolutionary stage.
         # Then it is less likely to have an F-type star that is also a subgiant, hence showing mixed modes.
         # For this reason, also incorporate cooler stars with higher Dnu as possible subgiants (see e.g. Appourchaux et al. 2012).
         # If no dipole modes were identified from the global fit, still give it a try in the chunk modality
@@ -1870,7 +1873,8 @@ class Chunk(FamedStar):
             if (best_dnu < self.cp.dnu_sg) & (teff < self.cp.teff_sg):
                 dipole_indices = np.where(angular_degree==1)[0]
 
-                # Discard peaks that are too close to l=0 and l=2 modes of the chunk
+                # Discard peaks that are too close to l=0 and l=2 modes of the chunk and peaks falling below the low cut frequency of the chunk 
+                # (where the proximity to the radial mode at lower frequency becomes too high)
                 # This is especially useful for low order chunks
    
                 if n_radial_chunk != 0:
@@ -1881,7 +1885,7 @@ class Chunk(FamedStar):
                 n_sigma = 1.0 
                 dipole_indices = np.where((angular_degree == 1) & ((freq1 > freq_radial_chunk + n_sigma*freq_sig_global) | (freq1 < freq_radial_chunk - n_sigma*freq_sig_global)) & ((freq1 > freq_quadrupole_chunk + n_sigma*freq_sig_global) | (freq1 < freq_quadrupole_chunk - n_sigma*freq_sig_global)))[0]
                 bad_dipole_indices = np.where((angular_degree == 1) & (((freq1 <= freq_radial_chunk + n_sigma*freq_sig_global) & (freq1 >= freq_radial_chunk - n_sigma*freq_sig_global)) | ((freq1 <= freq_quadrupole_chunk + n_sigma*freq_sig_global) & (freq1 >= freq_quadrupole_chunk - n_sigma*freq_sig_global))))[0]
-    
+   
                 if len(bad_dipole_indices) > 0:
                     detection_probability[bad_dipole_indices] = 0.0
             else:
@@ -2134,13 +2138,13 @@ class Chunk(FamedStar):
                         print(' --------------------------------------------------------\n')
                     
                 # -------------------------------------------------------------
-                # Peak rotation and duplet test for all significant candidate l=1 modes
+                # Peak rotation and duplicity test for all significant candidate l=1 modes
                 # -------------------------------------------------------------
                 
                 # Update the number of dipole modes in the chunk by considering only the significant peaks. 
                 # For the significant peaks (if any) perform a rotation test to check whether the peaks are individuals or multiplets. If the rotation
                 # test is positive, then also save the rotational splitting associated with the fit, so that the individual
-                # frequency components can be reconstructed. For RG stars, add the duplet test, to check whether the peak is actually constituted by
+                # frequency components can be reconstructed. For RG stars, add the duplicity test, to check whether the peak is actually constituted by
                 # two adjacent mixed modes of different g-mode order n_g (i.e. not a rotational splitting effect).
                 # Perform the test only if explicitly requested through the input configuring parameter file.
            
@@ -2149,9 +2153,16 @@ class Chunk(FamedStar):
                 if self.cp.rotation_test_activated:    
                     if len(detected_dipole_indices) > 0:
                         n_dipole_chunk = len(detected_dipole_indices)
-                        test_dirs = np.zeros((3,len(detected_dipole_indices)),dtype='U200')
-                        prior_filenames = np.zeros((3,len(detected_dipole_indices)),dtype='U200')
-                        data_range_filenames = np.zeros((3,len(detected_dipole_indices)),dtype='U200')
+
+                        if self.cp.asymmetric_rotation_profile_test:
+                            n_tests = 4
+                        else:
+                            n_tests = 3
+                        
+                        test_dirs = np.zeros((n_tests,len(detected_dipole_indices)),dtype='U200')
+                        prior_filenames = np.zeros((n_tests,len(detected_dipole_indices)),dtype='U200')
+                        data_range_filenames = np.zeros((n_tests,len(detected_dipole_indices)),dtype='U200')
+                        
                         probability_filenames = np.zeros(len(detected_dipole_indices),dtype='U200')
                         run_test = []
                         flag_run_test = 0
@@ -2179,11 +2190,24 @@ class Chunk(FamedStar):
                             filename_rangeF = self.star_dir/self.cp.pb_subdir/('frequencyRange_' + test_nameF + '.txt')
                             filename_rangeG = self.star_dir/self.cp.pb_subdir/('frequencyRange_' + test_nameG + '.txt')
 
-                            test_dirs[:,j] = [test_dirE,test_dirF,test_dirG]
                             probability_filenames[j] = rotation_probability_filename
-                            prior_filenames[:,j] = [filenameE,filenameF,filenameG]
-                            data_range_filenames[:,j] = [filename_rangeE,filename_rangeF,filename_rangeG]
-               
+
+                            if self.cp.asymmetric_rotation_profile_test:
+                                # If requested by the user, activate the test of an asymmetric rotationally split profile for l=1
+
+                                test_nameF2 = test_name + 'F2'         # Lorentzian profile split by rotation (considered as l=1) and asymmetric splittings, fixed background
+                                test_dirF2 = self.star_dir/self.cp.pb_subdir/test_nameF2
+                                filenameF2 = self.star_dir/self.cp.pb_subdir/(self.cp.prior_filename + '_' + test_nameF2 + '.txt')
+                                filename_rangeF2 = self.star_dir/self.cp.pb_subdir/('frequencyRange_' + test_nameF2 + '.txt')
+                             
+                                test_dirs[:,j] = [test_dirE,test_dirF,test_dirG,test_dirF2]
+                                prior_filenames[:,j] = [filenameE,filenameF,filenameG,filenameF2]
+                                data_range_filenames[:,j] = [filename_rangeE,filename_rangeF,filename_rangeG,filename_rangeF2]
+                            else:
+                                test_dirs[:,j] = [test_dirE,test_dirF,test_dirG]
+                                prior_filenames[:,j] = [filenameE,filenameF,filenameG]
+                                data_range_filenames[:,j] = [filename_rangeE,filename_rangeF,filename_rangeG]
+
                             if not os.path.isfile(rotation_probability_filename):
                                 # For RG and SG stars, adopt a narrower FWHM prior for those l=1 modes outside the l=3 region.
                                 # This will speed up the computation of the peak test and improve the actual fits of the 
@@ -2222,19 +2246,19 @@ class Chunk(FamedStar):
                                 # Set up priors for the peak test profile
                         
                                 data_freq_boundaries = [left_bound,right_bound]
-                                freq_duplet_prior = [range_maximum[0,dipole_index],range_maximum[1,dipole_index]]
-                                duplet_split_prior = [freqbin*2,abs(freq_duplet_prior[1]-freq_duplet_prior[0])]
+                                freq_doublet_prior = [range_maximum[0,dipole_index],range_maximum[1,dipole_index]]
+                                doublet_split_prior = [freqbin*2,abs(freq_doublet_prior[1]-freq_doublet_prior[0])]
                                 amplitude_prior = [0.0,amplitude]
                                 fwhm_prior = [left_fwhm,right_fwhm]
 
-                                # Divide the frequency prior range into nearly three parts
+                                # Rescale the total frequency prior range
                         
                                 rot_split = abs(freq_prior[1] - freq_prior[0])/self.cp.rot_split_scaling
                                 rot_split_prior = [freqbin*2,rot_split]
  
                                 # If the frequency resolution is comparable to the expected separation among the fine-structure peaks, then skip the test. 
                         
-                                if duplet_split_prior[0] >= duplet_split_prior[1]*0.5:
+                                if doublet_split_prior[0] >= doublet_split_prior[1]*0.5:
                                     continue  
                                 if rot_split_prior[0] >= rot_split_prior[1]*0.5:
                                     continue
@@ -2246,35 +2270,53 @@ class Chunk(FamedStar):
                                 diamonds.write_data_range(data_range_filenames[1,j],data_freq_boundaries)
                                 diamonds.write_uniform_prior(prior_filenames[0,j],boundariesE)
                                 diamonds.write_uniform_prior(prior_filenames[1,j],boundariesF)
+
+                                if self.cp.asymmetric_rotation_profile_test:
+                                    boundariesF2 = [freq_prior,amplitude_prior,fwhm_prior,rot_split_prior,rot_split_prior,cosi_prior] 
+                                    diamonds.write_data_range(data_range_filenames[3,j],data_freq_boundaries)
+                                    diamonds.write_uniform_prior(prior_filenames[3,j],boundariesF2)
                    
                                 if best_dnu < self.cp.dnu_rg:
-                                    boundariesG = [freq_duplet_prior,amplitude_prior,fwhm_prior,duplet_split_prior,amplitude_prior,fwhm_prior]
+                                    boundariesG = [freq_doublet_prior,amplitude_prior,fwhm_prior,doublet_split_prior,amplitude_prior,fwhm_prior]
                         
                                     diamonds.write_data_range(data_range_filenames[2,j],data_freq_boundaries)
                                     diamonds.write_uniform_prior(prior_filenames[2,j],boundariesG)
                         
-                                    run_test.extend([test_nameE,test_nameF,test_nameG])
+                                    if self.cp.asymmetric_rotation_profile_test:
+                                        run_test.extend([test_nameE,test_nameF,test_nameG,test_nameF2])
+                                    else:
+                                        run_test.extend([test_nameE,test_nameF,test_nameG])
                                 else:
-                                    run_test.extend([test_nameE,test_nameF])
+                                    if self.cp.asymmetric_rotation_profile_test:
+                                        run_test.extend([test_nameE,test_nameF,test_nameF2])
+                                    else:
+                                        run_test.extend([test_nameE,test_nameF])
                                 flag_run_test += 1
 
                         if self.cp.print_on_screen:
-                            print('\n ---------------------------------------------')
-                            print(f' {Fore.LIGHTYELLOW_EX}Peak Rotation Test for l=1 mode(s).{Style.RESET_ALL}' )
+                            print('\n ----------------------------------------------------------')
+                            print(f' {Fore.LIGHTYELLOW_EX}Peak Rotation and Duplicity Tests for l=1 mode(s).{Style.RESET_ALL}' )
             
                         if flag_run_test > 0:
                             if self.cp.print_on_screen:
                                 print(' A total of {} tests must be performed.'.format(len(run_test))) 
                                 
                             p_FE = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
-                            fwhm_rotation_fit = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
+                            p_F2E = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
+                            p_F2F = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
+                            fwhm_single_fit = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
+                            central_freq_fit = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
                             rot_split_fit = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
                             cosi_fit = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
-                            central_freq_fit = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
+                            asym_central_freq_fit = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
+                            rot_split_left_fit = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
+                            rot_split_right_fit = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
+                            asym_cosi_fit = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
 
                             if best_dnu < self.cp.dnu_rg:
                                 p_GE = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
                                 p_GF = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
+                                p_GF2 = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
                                 left_freq_fit = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
                                 right_freq_fit = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
                                 left_fwhm_fit = np.zeros((self.cp.n_peak_test,len(detected_dipole_indices)))
@@ -2298,38 +2340,62 @@ class Chunk(FamedStar):
                                     if os.path.isfile(test_dirs[0,j]+'/peakbagging_evidenceInformation.txt'):
                                         ln_evidE = np.loadtxt(test_dirs[0,j]+'/peakbagging_evidenceInformation.txt', usecols=(0,))
                                         ln_evidF = np.loadtxt(test_dirs[1,j]+'/peakbagging_evidenceInformation.txt', usecols=(0,))
+                                        
                                         if (ln_evidE >= ln_evidF):
                                             ln_evidEF = ln_evidE + np.log(1.+np.exp(ln_evidF-ln_evidE)) 
                                         else:
                                             ln_evidEF = ln_evidF + np.log(1.+np.exp(ln_evidE-ln_evidF))
                             
                                         p_FE[k,j] = np.exp(ln_evidF - ln_evidEF)
+                                        
+                                        if self.cp.asymmetric_rotation_profile_test:
+                                            ln_evidF2 = np.loadtxt(test_dirs[3,j]+'/peakbagging_evidenceInformation.txt', usecols=(0,))
+
+                                            if (ln_evidF2 >= ln_evidF):
+                                                ln_evidF2F = ln_evidF2 + np.log(1.+np.exp(ln_evidF-ln_evidF2)) 
+                                            else:
+                                                ln_evidF2F = ln_evidF + np.log(1.+np.exp(ln_evidF2-ln_evidF))
+
+                                            if (ln_evidE >= ln_evidF2):
+                                                ln_evidEF2 = ln_evidE + np.log(1.+np.exp(ln_evidF2-ln_evidE)) 
+                                            else:
+                                                ln_evidEF2 = ln_evidF2 + np.log(1.+np.exp(ln_evidE-ln_evidF2))
+
+                                            p_F2F[k,j] = np.exp(ln_evidF2 - ln_evidF2F)
+                                            p_F2E[k,j] = np.exp(ln_evidF2 - ln_evidEF2)
 
                                         # Compute the estimate for FWHM from model E.
                         
                                         par_fwhm = np.loadtxt(test_dirs[0,j]+'/peakbagging_parameter002.txt')
                                         post = np.loadtxt(test_dirs[0,j]+'/peakbagging_posteriorDistribution.txt')
                                         post /= max(post)
-                                        fwhm_rotation_fit[k,j] = np.sum(par_fwhm*post)/np.sum(post)
+                                        fwhm_single_fit[k,j] = np.sum(par_fwhm*post)/np.sum(post)
                             
-                                        # Compute the estimates for nu0, rot_split and cosi from model F.
+                                        # Compute the estimates for nu0, rot_split and cosi from models F and F2 (if required).
                             
                                         par_central_freq = np.loadtxt(test_dirs[1,j]+'/peakbagging_parameter000.txt')
                                         par_rot_split = np.loadtxt(test_dirs[1,j]+'/peakbagging_parameter003.txt')
                                         par_cosi = np.loadtxt(test_dirs[1,j]+'/peakbagging_parameter004.txt')
                                         post = np.loadtxt(test_dirs[1,j]+'/peakbagging_posteriorDistribution.txt')
 
-                                        # In this case apply an additional trick. Consider only the last 100 nested iterations to get a first
-                                        # estimate of the frequency centroid, and compute a standard deviation of the entire sampling. 
-                                        # Then recompute the parameter mean by using the sampling located only within 1-sigma of the first estimate.
-                                        # This will improve the estimation of the frequency centroid and of the rotational splitting in case
-                                        # multiple solutions have been found during the nested sampling process.
-                        
                                         post /= max(post)
                                         rot_split_fit[k,j] = np.sum(par_rot_split*post)/np.sum(post)
                                         cosi_fit[k,j] = np.sum(par_cosi*post)/np.sum(post)
                                         central_freq_fit[k,j] = np.sum(par_central_freq*post)/np.sum(post)
                             
+                                        if self.cp.asymmetric_rotation_profile_test:
+                                            par_asym_central_freq = np.loadtxt(test_dirs[3,j]+'/peakbagging_parameter000.txt')
+                                            par_rot_split_left = np.loadtxt(test_dirs[3,j]+'/peakbagging_parameter003.txt')
+                                            par_rot_split_right = np.loadtxt(test_dirs[3,j]+'/peakbagging_parameter004.txt')
+                                            par_asym_cosi = np.loadtxt(test_dirs[3,j]+'/peakbagging_parameter005.txt')
+                                            post_asym = np.loadtxt(test_dirs[3,j]+'/peakbagging_posteriorDistribution.txt')
+
+                                            post_asym /= max(post_asym)
+                                            asym_central_freq_fit[k,j] = np.sum(par_asym_central_freq*post_asym)/np.sum(post_asym)
+                                            rot_split_left_fit[k,j] = np.sum(par_rot_split_left*post_asym)/np.sum(post_asym)
+                                            rot_split_right_fit[k,j] = np.sum(par_rot_split_right*post_asym)/np.sum(post_asym)
+                                            asym_cosi_fit[k,j] = np.sum(par_asym_cosi*post_asym)/np.sum(post_asym)
+
                                         if best_dnu < self.cp.dnu_rg:
                                             ln_evidG = np.loadtxt(test_dirs[2,j]+'/peakbagging_evidenceInformation.txt', usecols=(0,))
                                             if (ln_evidG >= ln_evidF):
@@ -2341,20 +2407,29 @@ class Chunk(FamedStar):
                                                 ln_evidGE = ln_evidG + np.log(1.+np.exp(ln_evidE-ln_evidG)) 
                                             else:
                                                 ln_evidGE = ln_evidE + np.log(1.+np.exp(ln_evidG-ln_evidE))
-                                
+                            
                                             p_GE[k,j] = np.exp(ln_evidG - ln_evidGE)
                                             p_GF[k,j] = np.exp(ln_evidG - ln_evidGF)
-                            
-                                            # Compute the estimates for the duplet frequencies and FWHM from model G
+    
+                                            if self.cp.asymmetric_rotation_profile_test:
+                                                if (ln_evidG >= ln_evidF2):
+                                                    ln_evidGF2 = ln_evidG + np.log(1.+np.exp(ln_evidF2-ln_evidG)) 
+                                                else:
+                                                    ln_evidGF2 = ln_evidF2 + np.log(1.+np.exp(ln_evidG-ln_evidF2))
+
+                                                p_GF2[k,j] = np.exp(ln_evidG - ln_evidGF2)
+                                            
+
+                                            # Compute the estimates for the doublet frequencies and FWHM from model G
                         
                                             par_left_freq = np.loadtxt(test_dirs[2,j]+'/peakbagging_parameter000.txt')
-                                            par_duplet_split = np.loadtxt(test_dirs[2,j]+'/peakbagging_parameter003.txt')
+                                            par_doublet_split = np.loadtxt(test_dirs[2,j]+'/peakbagging_parameter003.txt')
                                             par_left_fwhm = np.loadtxt(test_dirs[2,j]+'/peakbagging_parameter002.txt')
                                             par_right_fwhm = np.loadtxt(test_dirs[2,j]+'/peakbagging_parameter005.txt')
                                             post = np.loadtxt(test_dirs[2,j]+'/peakbagging_posteriorDistribution.txt')
                                             post /= max(post)
                                             left_freq_fit[k,j] = np.sum(par_left_freq*post)/np.sum(post)
-                                            right_freq_fit[k,j] = np.sum(par_duplet_split*post)/np.sum(post) + left_freq_fit[k,j]
+                                            right_freq_fit[k,j] = np.sum(par_doublet_split*post)/np.sum(post) + left_freq_fit[k,j]
                                             left_fwhm_fit[k,j] = np.sum(par_left_fwhm*post)/np.sum(post)
                                             right_fwhm_fit[k,j] = np.sum(par_right_fwhm*post)/np.sum(post)
                             
@@ -2363,17 +2438,20 @@ class Chunk(FamedStar):
                                     f.write('# Rotation probabilities for frequency peak {:.2f} uHz\n'.format(freq1[detected_dipole_indices[j]]))
                                     f.write('# Each line corresponds to a different run of the same test.\n')
                                     if best_dnu < self.cp.dnu_rg:
-                                        f.write('# Col 1: p(FE), Col 2: p(GE), Col 3: p(GF), Col 4: FWHM single (uHz), Col 5: Left freq duplet (uHz) \n')
-                                        f.write('# Col 6: Right freq duplet (uHz), Col 7: Left FWHM (uHz), Col 8: Right FWHM (uHz) \n')
-                                        f.write('# Col 9: Central freq (uHz), Col 10: rotational splitting (uHz), Col 11: cos i \n')
+                                        f.write('# Col 1: p(FE), Col 2: p(GE), Col 3: p(GF) \n')
+                                        f.write('# Col 4: p(F2E), Col 5: p(F2F), Col 6: p(GF2) \n')
+                                        f.write('# Col 7: FWHM single (uHz), Col 8: Left freq doublet (uHz), Col 9: Right freq doublet (uHz), Col 10: Left FWHM (uHz), Col 11: Right FWHM (uHz) \n')
+                                        f.write('# Col 12: Central freq (uHz), Col 13: Rotational splitting (uHz), Col 14: cos i \n')
+                                        f.write('# Col 15: Central freq asymmetric (uHz), Col 16: Left rotational splitting (uHz), Col 17: Right rotational splitting (uHz), Col 18: Asymmetric cos i \n')
                                         for k in range(0,self.cp.n_peak_test):
-                                            f.write('{:.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}\n'.format(p_FE[k,j], p_GE[k,j], p_GF[k,j], fwhm_rotation_fit[k,j], left_freq_fit[k,j], right_freq_fit[k,j], left_fwhm_fit[k,j], right_fwhm_fit[k,j], central_freq_fit[k,j], rot_split_fit[k,j], cosi_fit[k,j]))
+                                            f.write('{:.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}\n'.format(p_FE[k,j], p_GE[k,j], p_GF[k,j], p_F2E[k,j], p_F2F[k,j], p_GF2[k,j], fwhm_single_fit[k,j], left_freq_fit[k,j], right_freq_fit[k,j], left_fwhm_fit[k,j], right_fwhm_fit[k,j], central_freq_fit[k,j], rot_split_fit[k,j], cosi_fit[k,j], asym_central_freq_fit[k,j], rot_split_left_fit[k,j], rot_split_right_fit[k,j], asym_cosi_fit[k,j]))
                                     else:
-                                        f.write('# Col 1: p(FE), Col 2: FWHM single (uHz), Col 3: Central freq (uHz), Col 4: rotational splitting (uHz), Col 5: cos i \n')
+                                        f.write('# Col 1: p(FE), Col 2: p(F2E), Col 3: p(F2F) \n')
+                                        f.write('# Col 4: FWHM single (uHz), Col 5: Central freq (uHz), Col 6: Rotational splitting (uHz), Col 7: cos i \n')
+                                        f.write('# Col 8: Central freq asymmetric (uHz), Col 9: Reft rotational splitting (uHz), Col 10: Right rotational splitting (uHz), Col 11: Asymmetric cos i \n')
                                         for k in range(0,self.cp.n_peak_test):
-                                            f.write('{:.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}\n'.format(p_FE[k,j], fwhm_rotation_fit[k,j], central_freq_fit[k,j], rot_split_fit[k,j], cosi_fit[k,j]))
+                                            f.write('{:.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}  {:10.4f}\n'.format(p_FE[k,j], p_F2E[k,j], p_F2F[k,j], fwhm_single_fit[k,j], central_freq_fit[k,j], rot_split_fit[k,j], cosi_fit[k,j], asym_central_freq_fit[k,j], rot_split_left_fit[k,j], rot_split_right_fit[k,j], asym_cosi_fit[k,j]))
                                     
-                    
                                 if self.cp.save_test_files==0:
                                     # Remove test folders and prior files if required
                         
@@ -2384,7 +2462,12 @@ class Chunk(FamedStar):
                                         os.remove(data_range_filenames[1,j])
                                         os.remove(prior_filenames[0,j])
                                         os.remove(prior_filenames[1,j])
-                            
+                           
+                                        if self.cp.asymmetric_rotation_profile_test:
+                                            shutil.rmtree(test_dirs[3,j])
+                                            os.remove(data_range_filenames[3,j])
+                                            os.remove(prior_filenames[3,j])
+
                                         if best_dnu < self.cp.dnu_rg:
                                             shutil.rmtree(test_dirs[2,j])
                                             os.remove(data_range_filenames[2,j])
@@ -2393,39 +2476,53 @@ class Chunk(FamedStar):
                         for j in range(0, len(detected_dipole_indices)):
                             if os.path.isfile(probability_filenames[j]):
                                 if best_dnu < self.cp.dnu_rg:
-                                    p_FE,p_GE,p_GF = np.loadtxt(probability_filenames[j], usecols=(0,1,2), unpack=True)
+                                    p_FE,p_GE,p_GF,p_F2E,p_F2F,p_GF2 = np.loadtxt(probability_filenames[j], usecols=(0,1,2,3,4,5), unpack=True)
                                     max_p_GE = round(max(p_GE),3)
                                     max_p_GF = round(max(p_GF),3)
+                                    max_p_GF2 = round(max(p_GF2),3)
                                     duplicity_probability[detected_dipole_indices[j]] = max_p_GE
                                 else:
-                                    p_FE = np.loadtxt(probability_filenames[j], usecols=(0,))
+                                    p_FE,p_F2E,p_F2F = np.loadtxt(probability_filenames[j], usecols=(0,1,2), unpack=True)
 
                                 # Consider the maximum probabilities among the different runs. Approximate up to second decimal digit.
                             
                                 max_p_FE = round(max(p_FE),3)
-                                rotation_probability[detected_dipole_indices[j]] = max_p_FE
+                                max_p_F2E = round(max(p_F2E),3)
+                                max_p_F2F = round(max(p_F2F),3)
+
+                                if self.cp.asymmetric_rotation_profile_test:
+                                    # If the asymmetric rotation profile test is available, consider as probability for rotation the maximum one between asymmetric and symmetric profiles
+                                    rotation_probability[detected_dipole_indices[j]] = max([max_p_FE,max_p_F2E])
+                                else:
+                                    rotation_probability[detected_dipole_indices[j]] = max_p_FE
                     
                                 if self.cp.print_on_screen:
-                                    print(f'\n Peak rotation and duplet test for frequency peak #{Fore.LIGHTCYAN_EX}{detected_dipole_indices[j]}{Style.RESET_ALL} at {Fore.LIGHTGREEN_EX}{freq1[detected_dipole_indices[j]]:.2f} uHz{Style.RESET_ALL}')
-                                    print(f' P (Rotation vs No rotation): {Fore.LIGHTMAGENTA_EX}{max_p_FE}{Style.RESET_ALL}')
-                    
+                                    print(f'\n Peak rotation and duplicity test for frequency peak #{Fore.LIGHTCYAN_EX}{detected_dipole_indices[j]}{Style.RESET_ALL} at {Fore.LIGHTGREEN_EX}{freq1[detected_dipole_indices[j]]:.2f} uHz{Style.RESET_ALL}')
+                                    print(f' P (Rotation vs No Rotation): {Fore.LIGHTMAGENTA_EX}{max_p_FE}{Style.RESET_ALL}')
+                                        
+                                    if self.cp.asymmetric_rotation_profile_test:
+                                        print(f' P (Asymmetric Rotation vs No Rotation): {Fore.LIGHTMAGENTA_EX}{max_p_F2E}{Style.RESET_ALL}')
+                                        print(f' P (Asymmetric Rotation vs Rotation): {Fore.LIGHTMAGENTA_EX}{max_p_F2F}{Style.RESET_ALL}')
+
                                     if best_dnu < self.cp.dnu_rg:
-                                        print(f' P (Duplet vs No Rotation): {Fore.LIGHTMAGENTA_EX}{max_p_GE}{Style.RESET_ALL}')
-                                        print(f' P (Duplet vs Rotation): {Fore.LIGHTMAGENTA_EX}{max_p_GF}{Style.RESET_ALL}')
-                                    print()
+                                        print(f' P (Doublet vs No Rotation): {Fore.LIGHTMAGENTA_EX}{max_p_GE}{Style.RESET_ALL}')
+                                        print(f' P (Doublet vs Rotation): {Fore.LIGHTMAGENTA_EX}{max_p_GF}{Style.RESET_ALL}')
+                                        
+                                        if self.cp.asymmetric_rotation_profile_test:
+                                            print(f' P (Doublet vs Asymmetric Rotation): {Fore.LIGHTMAGENTA_EX}{max_p_GF2}{Style.RESET_ALL}')
             
                         if self.cp.print_on_screen:
-                            print(f'\n {Fore.LIGHTGREEN_EX}Peak Rotation Test for l=1 mode(s) completed.{Style.RESET_ALL}')
-                            print(' ---------------------------------------------\n')
+                            print(f'\n {Fore.LIGHTGREEN_EX}Peak Rotation and Duplicity Tests for l=1 mode(s) completed.{Style.RESET_ALL}')
+                            print(' ----------------------------------------------------------\n')
 
             
                     else:
                         n_dipole_chunk = 0
                 else:
                     if self.cp.print_on_screen:
-                        print('\n --------------------------------------------------------')
-                        print(f' {Fore.LIGHTRED_EX}Peak Rotation Test Disabled.{Style.RESET_ALL}')
-                        print(' --------------------------------------------------------\n')
+                        print('\n ------------------------------------------------------------')
+                        print(f' {Fore.LIGHTRED_EX}Peak Rotation and Duplicity Tests Disabled.{Style.RESET_ALL}')
+                        print(' --------------------------------------------------------------\n')
 
          
                 # If at least one candidate l=1 mode is detected, make sure that the n_dipole_chunk is activated in case it is not (i.e. if there is no dipole
@@ -2549,28 +2646,39 @@ class Chunk(FamedStar):
                         if self.cp.rotation_test_activated: 
                             rotation_probability_filename = self.star_dir/self.cp.pb_subdir/('rotationProbability_' + test_name + '.txt')
                 
-                            if os.path.isfile(rotation_probability_filename)==1:
+                            if os.path.isfile(rotation_probability_filename) == 1:
                                 if best_dnu < self.cp.dnu_rg:
                                     # This is the case of RG stars
-                                    p_FE,p_GE,p_GF,freq_left,freq_right,fwhm_left,fwhm_right = np.loadtxt(rotation_probability_filename, usecols=(0,1,2,4,5,6,7),unpack=True)
+                                    p_FE,p_GE,p_GF,p_F2E,p_GF2,freq_left,freq_right,fwhm_left,fwhm_right = np.loadtxt(rotation_probability_filename, usecols=(0,1,2,3,5,7,8,9,10),unpack=True)
                     
                                     max_p_FE = round(max(p_FE),3)
                                     max_p_GE = round(max(p_GE),3)
                                     max_p_GF = round(max(p_GF),3)
+                                    max_p_GF2 = round(max(p_GF2),3)
+                                    max_p_F2E = round(max(p_F2E),3)
                     
-                                    if (max_p_FE >= self.cp.rotation_probability_threshold) or (max_p_GE >= self.cp.duplicity_probability_threshold):
+                                    if (max_p_FE >= self.cp.rotation_probability_threshold) or (max_p_GE >= self.cp.duplicity_probability_threshold) or (max_p_F2E >= self.cp.rotation_probability_threshold):
                                         # Here either rotation or duplicity (or both) were detected.
-                                        # Then check whether the duplicity is detected over rotation.
-                            
-                                        if (max_p_GF > 0.5):
-                                            # Here the peak is considered as a duplet. In this case verify whether any of the two peaks of the duplet has a
+                                        # Then check whether the duplicity is preferred over rotation.
+                          
+                                        duplicity_split_verified = False
+
+                                        if self.cp.asymmetric_rotation_profile_test:
+                                            if (max_p_GF > 0.5) & (max_p_GF2 > 0.5):
+                                                duplicity_split_verified = True
+                                        else:
+                                            if (max_p_GF > 0.5):
+                                                duplicity_split_verified = True
+
+                                        if duplicity_split_verified:
+                                            # Here the peak is considered as a doublet. In this case verify whether any of the two peaks of the doublet has a
                                             # FWHM comparable to that of the adjacent l=0 mode. If this is true, then consider such peak as a
                                             # l=3, and split it up from the other peak, which is therefore flagged as a l=1 mixed mode only at the end of the CHUNK modality.
                                 
-                                            fwhm_duplet = [np.mean(fwhm_left),np.mean(fwhm_right)]
+                                            fwhm_doublet = [np.mean(fwhm_left),np.mean(fwhm_right)]
 
-                                            if (fwhm_duplet[0] >= fwhm_radial_fit*self.cp.fwhm_octupole_radial_fraction) or (fwhm_duplet[1] >= fwhm_radial_fit*self.cp.fwhm_octupole_radial_fraction):
-                                                # At least one of the peaks in the duplet has a FWHM comparable to that of the radial mode.
+                                            if (fwhm_doublet[0] >= fwhm_radial_fit*self.cp.fwhm_octupole_radial_fraction) or (fwhm_doublet[1] >= fwhm_radial_fit*self.cp.fwhm_octupole_radial_fraction):
+                                                # At least one of the peaks in the doublet has a FWHM comparable to that of the radial mode.
                                                 # Then consider the mode a potential octupole.
                                                 # Check whether the frequency resolution is enough to be able to distinguish between a l=1 mixed mode and a l=3.
                                                 # If the peak will pass the test, it will be split up later.
@@ -2584,10 +2692,11 @@ class Chunk(FamedStar):
                         
                                 else:
                                     # This is the case of SG and MS stars
-                                    p_FE = np.loadtxt(rotation_probability_filename, usecols=(0,))
+                                    p_FE,p_F2E = np.loadtxt(rotation_probability_filename, usecols=(0,1),unpack=True)
                                     max_p_FE = round(max(p_FE),3)
+                                    max_p_F2E = round(max(p_F2E),3)
                         
-                                    if max_p_FE < self.cp.rotation_probability_threshold:
+                                    if (max_p_FE < self.cp.rotation_probability_threshold) & (max_p_F2E < self.cp.rotation_probability_threshold):
                                         # Rotation is not detected. Then the peak is considered as a single Lorentzian profile.
                                         # Finally check its FWHM against that of the adjacent l=0 mode.
                                         # If the fitted linewidth is comparable to that of the adjacent radial mode, then consider the mode as a potential octupole.
@@ -2685,6 +2794,7 @@ class Chunk(FamedStar):
             duplicity_probability_final = duplicity_probability[detected_indices]
             blending_profile_flag_final = blending_profile_flag[detected_indices]
             sinc_profile_flag_final = sinc_profile_flag[detected_indices]
+            asymmetric_rotation_profile_flag_final = asymmetric_rotation_profile_flag[detected_indices]
 
             # If possible, evaluate a local value for the observed period spacing of dipolar mixed modes
             tmp_mixed_dipole = np.where((angular_degree_final==1) & (freq1_final < freq_quadrupole_chunk))[0]
@@ -2704,7 +2814,7 @@ class Chunk(FamedStar):
             azimuthal_number_final = np.zeros(len(detected_indices),dtype=int) - 99
             cosi_final = np.zeros(len(detected_indices)) - 99.0
 
-            # Second, check whether there are modes split by rotation or that are duplets. Apply separate probability thresholds for each case.
+            # Second, check whether there are modes split by rotation or that are doublets. Apply separate probability thresholds for each case.
             rotation_duplicity_indices = np.where((rotation_probability_final >= self.cp.rotation_probability_threshold) | (duplicity_probability_final >= self.cp.duplicity_probability_threshold))[0]
 
             if len(rotation_duplicity_indices) > 0:
@@ -2718,37 +2828,50 @@ class Chunk(FamedStar):
                     peak_number = str(int(freq_index))
                     test_name = run + '_' + peak_number
                     rotation_probability_filename = self.star_dir/self.cp.pb_subdir/('rotationProbability_' + test_name + '.txt')
-                    flag_duplicity_split = 0
+                    duplicity_split_verified = False
 
                     if os.path.isfile(rotation_probability_filename):
                         if (duplicity_probability_final[local_index] != -99.0):
                             # Both the rotation and duplicity tests are available.
-                            p_FE,p_GE,p_GF,left_freq,right_freq,left_fwhm,right_fwhm,central_freq,rot_split,cosi = np.loadtxt(rotation_probability_filename, usecols=(0,1,2,4,5,6,7,8,9,10),unpack=True)
+                            p_FE,p_GE,p_GF,p_F2E,p_F2F,p_GF2,left_freq,right_freq,left_fwhm,right_fwhm,central_freq,rot_split,cosi,asym_central_freq,left_rot_split,right_rot_split,asym_cosi = np.loadtxt(rotation_probability_filename, usecols=(0,1,2,3,4,5,7,8,9,10,11,12,13,14,15,16,17),unpack=True)
                     
                             max_p_FE = round(max(p_FE),3)
+                            max_p_F2E = round(max(p_F2E),3)
+                            max_p_F2F = round(max(p_F2F),3)
                             max_p_GE = round(max(p_GE),3)
                             max_p_GF = round(max(p_GF),3)
-                        
-                            if (max_p_GE >= self.cp.duplicity_probability_threshold) & (max_p_GF > 0.5):
-                                flag_duplicity_split = 1
-                                freq_duplet = [np.mean(left_freq),np.mean(right_freq)]
+                            max_p_GF2 = round(max(p_GF2),3)
+
+                            if (max_p_GE >= self.cp.duplicity_probability_threshold):
+                                if self.cp.asymmetric_rotation_profile_test:
+                                    if (max_p_GF > 0.5) & (max_p_GF2 > 0.5):
+                                        duplicity_split_verified = True
+                                else:
+                                    if (max_p_GF > 0.5):
+                                        duplicity_split_verified = True
+
+                            if duplicity_split_verified:
+                                freq_doublet = [np.mean(left_freq),np.mean(right_freq)]
                         else:
                             # This means that the duplicity test was not conducted, i.e. only the rotation test is available.
-                            p_FE,central_freq,rot_split,cosi = np.loadtxt(rotation_probability_filename, usecols=(0,2,3,4),unpack=True)
+                            p_FE,p_F2E,p_F2F,central_freq,rot_split,cosi,asym_central_freq,left_rot_split,right_rot_split,asym_cosi = np.loadtxt(rotation_probability_filename, usecols=(0,1,2,4,5,6,7,8,9,10),unpack=True)
                             max_p_FE = round(max(p_FE),3)
+                            max_p_F2E = round(max(p_F2E),3)
+                            max_p_F2F = round(max(p_F2F),3)
 
                         external_indices = np.where(freq1_final != freq_local)[0]
-                        if flag_duplicity_split==1:
-                            # In this case the duplicity is the favored scenario.
-                            range_midpoint = (freq_duplet[1] + freq_duplet[0]) / 2.0
-                            range_maximum_new = [[range_maximum_final[0,local_index],range_midpoint],[range_midpoint,range_maximum_final[1,local_index]]]
-                            divisions_maximum_new = [[divisions_maximum_final[0,local_index],range_midpoint],[range_midpoint,divisions_maximum_final[1,local_index]]]
+
+                        if duplicity_split_verified:
+                            # In this case the duplicity is the favored scenario over the splitting for rotation.
+                            range_midpoint = (freq_doublet[1] + freq_doublet[0]) / 2.0
+                            range_maximum_new = np.array([[range_maximum_final[0,local_index],range_midpoint],[range_midpoint,range_maximum_final[1,local_index]]]).T
+                            divisions_maximum_new = np.array([[divisions_maximum_final[0,local_index],range_midpoint],[range_midpoint,divisions_maximum_final[1,local_index]]]).T
  
-                            left_left_bound = range_maximum_new[0][0]
-                            left_right_bound = range_maximum_new[1][0]
-                            right_left_bound = range_maximum_new[0][1]
-                            right_right_bound = range_maximum_new[1][1]
-                   
+                            left_left_bound = range_maximum_new[0,0]
+                            left_right_bound = range_maximum_new[1,0]
+                            right_left_bound = range_maximum_new[0,1]
+                            right_right_bound = range_maximum_new[1,1]
+
                             # Left peak
                             tmp_range = np.where((par0 < left_right_bound) & (par0 >= left_left_bound))[0]
                             tmp_freq_range = np.where((freq < left_right_bound) & (freq >= left_left_bound))[0]
@@ -2763,14 +2886,14 @@ class Chunk(FamedStar):
                             if len(tmp_range) > 0:
                                 par0_range = par0[tmp_range]
                                 sampling_counts_left = np.sum(nest_iter[tmp_range])
-                                freq_sig_left = np.sqrt(np.sum((par0_range-freq_duplet[0])**2*tmp_range**2)/np.sum(tmp_range**2))
+                                freq_sig_left = np.sqrt(np.sum((par0_range-freq_doublet[0])**2*tmp_range**2)/np.sum(tmp_range**2))
                             else:                    
                                 right_bound_new = right_right_bound
                                 left_bound_new = left_left_bound
                                 tmp_range = np.where((par0 < right_bound_new) & (par0 >= left_bound_new))[0]
                                 par0_range = par0[tmp_range]
                                 sampling_counts_left = np.sum(nest_iter[tmp_range])/2.
-                                freq_sig_left = np.sqrt(np.sum((par0_range-freq_duplet[0])**2*tmp_range**2)/np.sum(tmp_range**2))/np.sqrt(2.)
+                                freq_sig_left = np.sqrt(np.sum((par0_range-freq_doublet[0])**2*tmp_range**2)/np.sum(tmp_range**2))/np.sqrt(2.)
 
                             if len(tmp_hist_range) > 0:
                                 asef_maximum_left = max(asef_hist[tmp_hist_range])
@@ -2793,14 +2916,14 @@ class Chunk(FamedStar):
                             if len(tmp_range) > 0:
                                 par0_range = par0[tmp_range]
                                 sampling_counts_right = np.sum(nest_iter[tmp_range])
-                                freq_sig_right = np.sqrt(np.sum((par0_range-freq_duplet[1])**2*tmp_range**2)/np.sum(tmp_range**2))
+                                freq_sig_right = np.sqrt(np.sum((par0_range-freq_doublet[1])**2*tmp_range**2)/np.sum(tmp_range**2))
                             else:
                                 right_bound_new = right_right_bound
                                 left_bound_new = left_left_bound
                                 tmp_range = np.where((par0 < right_bound_new) & (par0 >= left_bound_new))[0]
                                 par0_range = par0[tmp_range]
                                 sampling_counts_right = np.sum(nest_iter[tmp_range])/2.
-                                freq_sig_right = np.sqrt(np.sum((par0_range-freq_duplet[1])**2*tmp_range**2)/np.sum(tmp_range**2))/np.sqrt(2.)
+                                freq_sig_right = np.sqrt(np.sum((par0_range-freq_doublet[1])**2*tmp_range**2)/np.sum(tmp_range**2))/np.sqrt(2.)
                                 
                             if len(tmp_hist_range) > 0:
                                 asef_maximum_right = max(asef_hist[tmp_hist_range])
@@ -2810,44 +2933,44 @@ class Chunk(FamedStar):
                                 tmp_hist_range = np.where((par_hist < right_bound_new) & (par_hist >= left_bound_new))[0]
                                 asef_maximum_right = max(asef_hist[tmp_hist_range])
                                        
-                            # If the peak corresponding to the duplet is flagged as a l = 3 mode, check which of the two peaks is the l=3, and 
-                            # flag the other one as a l=1. The l=3 will be the one with the largest FWHM of the two.
+                            # If the peak corresponding to the doublet is flagged as a l = 3 mode, check which of the two peaks is the l=3, and 
+                            # flag the other one as a l=1. The one with the largest FWHM of the two will be flagged as a l=3.
 
                             if angular_degree_final[local_index]==3:
-                                max_duplet_fwhm = max([np.mean(left_fwhm),np.mean(right_fwhm)])
-                                octupole_index_local = [np.mean(left_fwhm),np.mean(right_fwhm)].index(max_duplet_fwhm)
-                                angular_degree_duplet = [1,1]
-                                order_number_duplet = [enn_radial-1,enn_radial-1]
-                                angular_degree_duplet[octupole_index_local] = 3
-                                order_number_duplet[octupole_index_local] = enn_radial-2
+                                max_doublet_fwhm = max([np.mean(left_fwhm),np.mean(right_fwhm)])
+                                octupole_index_local = [np.mean(left_fwhm),np.mean(right_fwhm)].index(max_doublet_fwhm)
+                                angular_degree_doublet = [1,1]
+                                order_number_doublet = [enn_radial-1,enn_radial-1]
+                                angular_degree_doublet[octupole_index_local] = 3
+                                order_number_doublet[octupole_index_local] = enn_radial-2
                             else:
-                                angular_degree_duplet = [1,1]
-                                order_number_duplet = [enn_radial-1,enn_radial-1]
+                                angular_degree_doublet = [1,1]
+                                order_number_doublet = [enn_radial-1,enn_radial-1]
                    
-                            # Check whether there are frequencies other than this duplet
+                            # Check whether there are frequencies other than this doublet and replace the previous single peak with the doublet in the final set
 
                             if len(external_indices) > 0:
                                 range_maximum_final = np.hstack((range_maximum_final[:,external_indices],range_maximum_new))
                                 divisions_maximum_final = np.hstack((divisions_maximum_final[:,external_indices],divisions_maximum_new))
-                                freq1_final = np.append(freq1_final[external_indices],freq_duplet)
+                                freq1_final = np.append(freq1_final[external_indices],freq_doublet)
                                 freq_sig1_final = np.append(freq_sig1_final[external_indices],[freq_sig_left,freq_sig_right])
                                 asef_maximum_final = np.append(asef_maximum_final[external_indices],[asef_maximum_left,asef_maximum_right])
                                 spsd_maximum_final = np.append(spsd_maximum_final[external_indices],[spsd_maximum_left,spsd_maximum_right])
                                 sampling_counts_final = np.append(sampling_counts_final[external_indices],[sampling_counts_left,sampling_counts_right])
 
-                                angular_degree_final = np.append(angular_degree_final[external_indices],[angular_degree_duplet])
-                                order_number_final = np.append(order_number_final[external_indices],[order_number_duplet])
+                                angular_degree_final = np.append(angular_degree_final[external_indices],[angular_degree_doublet])
+                                order_number_final = np.append(order_number_final[external_indices],[order_number_doublet])
                                 azimuthal_number_final = np.append(azimuthal_number_final[external_indices],[-99,-99])
                                 cosi_final = np.append(cosi_final,[-99.0,-99.0])
                         
-                                # Assign the duplet the same detection probability, but remove the duplicity and rotation test from it, in order to avoid
-                                # that the peak is split up again later on.
+                                # Assign to the two peaks of the doublet the same detection probability, as well as the same result for the duplicity and rotation test.
                         
                                 detection_probability_final = np.append(detection_probability_final[external_indices],np.zeros(2) + detection_probability_final[local_index])
                                 rotation_probability_final = np.append(rotation_probability_final[external_indices],np.zeros(2) + rotation_probability_final[local_index])
                                 duplicity_probability_final = np.append(duplicity_probability_final[external_indices],np.zeros(2) + duplicity_probability_final[local_index])
                                 blending_profile_flag_final = np.append(blending_profile_flag_final[external_indices],np.zeros(2,dtype=int))
                                 sinc_profile_flag_final = np.append(sinc_profile_flag_final[external_indices],np.zeros(2,dtype=int))
+                                asymmetric_rotation_profile_flag_final = np.append(asymmetric_rotation_profile_flag_final[external_indices],np.zeros(2,dtype=int))
                        
                                 # Sort all arrays with increasing frequency order.
                                 sorted_indices = np.argsort(freq1_final)
@@ -2868,32 +2991,41 @@ class Chunk(FamedStar):
                                 duplicity_probability_final = duplicity_probability_final[sorted_indices]
                                 blending_profile_flag_final = blending_profile_flag_final[sorted_indices]
                                 sinc_profile_flag_final = sinc_profile_flag_final[sorted_indices]
+                                asymmetric_rotation_profile_flag_final = asymmetric_rotation_profile_flag_final[sorted_indices]
                             else:
                                 range_maximum_final = range_maximum_new
                                 divisions_maximum_final = divisions_maximum_new
-                                freq1_final = freq_duplet
+                                freq1_final = freq_doublet
                                 freq_sig1_final = [freq_sig_left,freq_sig_right]
                                 asef_maximum_final = [asef_maximum_left,asef_maximum_right]
                                 spsd_maximum_final = [spsd_maximum_left,spsd_maximum_right]
                                 sampling_counts_final = [sampling_counts_left,sampling_counts_right]
-                                angular_degree_final = angular_degree_duplet
-                                order_number_final = order_number_duplet
-                                azimuthal_number_final = [-99.0,-99.0]
+                                angular_degree_final = angular_degree_doublet
+                                order_number_final = order_number_doublet
+                                azimuthal_number_final = [-99,-99]
                                 cosi_final = [-99.0,-99.0]
                         
-                                # Assign the duplet the same detection probability, but remove the duplicity and rotation test from it, in order to avoid
-                                # that the peak is split up again later on.
+                                # Assign to the two peaks of the doublet the same detection probability, as well as the same rotation and duplicity probabilities.
                         
                                 detection_probability_final = np.zeros(2) + detection_probability_final[local_index]
                                 rotation_probability_final = np.zeros(2) + rotation_probability_final[local_index]
                                 duplicity_probability_final = np.zeros(2) + duplicity_probability_final[local_index]
                                 blending_profile_flag_final = np.zeros(2,dtype=int)
                                 sinc_profile_flag_final = np.zeros(2,dtype=int)
+                                asymmetric_rotation_profile_flag_final = np.zeros(2,dtype=int)
                     
                         else:
                             # In this case rotational splitting is the favored scenario.
-                            cosi = np.mean(cosi)
-                            freq_triplet = [np.mean(central_freq)-np.mean(rot_split),np.mean(central_freq),np.mean(central_freq)+np.mean(rot_split)]
+                            flag_asymmetric_rotation_profile = 0
+
+                            # If the asymmetric rotation profile test was conducted max_p_F2F can be > 0. Therefore check whether the asymmetric profile is preferred over the symmetric one.
+                            if (max_p_F2F > 0.5):
+                                cosi = np.mean(asym_cosi)
+                                freq_triplet = [np.mean(asym_central_freq)-np.mean(left_rot_split),np.mean(asym_central_freq),np.mean(asym_central_freq)+np.mean(right_rot_split)]
+                                flag_asymmetric_rotation_profile = 1
+                            else:
+                                cosi = np.mean(cosi)
+                                freq_triplet = [np.mean(central_freq)-np.mean(rot_split),np.mean(central_freq),np.mean(central_freq)+np.mean(rot_split)]
    
                             range_midpoint_left = (freq_triplet[0] + freq_triplet[1]) / 2.0
                             range_boundary_left = freq_triplet[0] - abs(freq_triplet[1]-freq_triplet[0])/2.
@@ -3010,7 +3142,7 @@ class Chunk(FamedStar):
                                 asef_maximum_right = max(asef_hist[tmp_hist_range])
                     
 
-                            # Check whether there are frequencies other than this rotational multiplet 
+                            # Check whether there are frequencies other than this rotational multiplet and replace the previous single peak with the multiplet in the final set
 
                             if len(external_indices) > 0:
                                 range_maximum_final = np.hstack((range_maximum_final[:,external_indices],range_maximum_new))
@@ -3025,14 +3157,19 @@ class Chunk(FamedStar):
                                 azimuthal_number_final = np.append(azimuthal_number_final[external_indices],[-1,0,1])
                                 cosi_final = np.append(cosi_final[external_indices],[cosi,cosi,cosi])
                                 
-                                # Assign the duplet the same detection probability, as well as the duplicity and rotation probabilities.
+                                # Assign to the peaks of the rotational multiplet the same detection probability, as well as the same rotation and duplicity probabilities.
                         
                                 detection_probability_final = np.append(detection_probability_final[external_indices],np.zeros(3) + detection_probability_final[local_index])
                                 rotation_probability_final = np.append(rotation_probability_final[external_indices],np.zeros(3) + rotation_probability_final[local_index])
                                 duplicity_probability_final = np.append(duplicity_probability_final[external_indices],np.zeros(3) + duplicity_probability_final[local_index])
                                 blending_profile_flag_final = np.append(blending_profile_flag_final[external_indices],np.zeros(3,dtype=int))
                                 sinc_profile_flag_final = np.append(sinc_profile_flag_final[external_indices],np.zeros(3,dtype=int))
-                                
+
+                                if flag_asymmetric_rotation_profile:
+                                    asymmetric_rotation_profile_flag_final = np.append(asymmetric_rotation_profile_flag_final[external_indices],np.zeros(3,dtype=int) + 1)
+                                else:
+                                    asymmetric_rotation_profile_flag_final = np.append(asymmetric_rotation_profile_flag_final[external_indices],np.zeros(3,dtype=int))
+
                                 # Sort all arrays with increasing frequency order.
                                 
                                 sorted_indices = np.argsort(freq1_final)
@@ -3052,6 +3189,7 @@ class Chunk(FamedStar):
                                 duplicity_probability_final = duplicity_probability_final[sorted_indices]
                                 blending_profile_flag_final = blending_profile_flag_final[sorted_indices]
                                 sinc_profile_flag_final = sinc_profile_flag_final[sorted_indices]
+                                asymmetric_rotation_profile_flag_final = asymmetric_rotation_profile_flag_final[sorted_indices]
                             else:
                                 range_maximum_final = range_maximum_new
                                 divisions_maximum_final = divisions_maximum_new
@@ -3065,17 +3203,21 @@ class Chunk(FamedStar):
                                 azimuthal_number_final = [-1,0,1]
                                 cosi_final = [cosi,cosi,cosi]
                                 
-                                # Assign the duplet the same detection probability, but remove the duplicity and rotation test from it, in order to avoid
-                                # that the peak is split up again later on.
+                                # Assign to the peaks of the rotational multiplet the same detection probability, as well as the same rotation and duplicity probabilities.
                                 
                                 detection_probability_final = np.zeros(3) + detection_probability_final[local_index]
                                 rotation_probability_final = np.zeros(3) + rotation_probability_final[local_index]
                                 duplicity_probability_final = np.zeros(3) + duplicity_probability_final[local_index]
                                 blending_profile_flag_final = np.zeros(3,dtype=int)
                                 sinc_profile_flag_final = np.zeros(3,dtype=int)
+
+                                if flag_asymmetric_rotation_profile:
+                                    asymmetric_rotation_profile_flag_final = np.zeros(3,dtype=int) + 1.0
+                                else:
+                                    asymmetric_rotation_profile_flag_final = np.zeros(3,dtype=int)
                     
 
-                        # Check if any of the new peaks of the duplet or triplet is falling within the l=2 mixed mode region. If this is the case,
+                        # Check if any of the new peaks of the doublet or rotational multiplet is falling within the l=2 mixed mode region. If this is the case,
                         # remove the corresponding peak(s) from the final list.
             
                         if flag_quadrupole_found==1: 
@@ -3102,6 +3244,7 @@ class Chunk(FamedStar):
                                 duplicity_probability_final = duplicity_probability_final[good_freq]
                                 blending_profile_flag_final = blending_profile_flag_final[good_freq]
                                 sinc_profile_flag_final = sinc_profile_flag_final[good_freq]
+                                asymmetric_rotation_profile_flag_final = asymmetric_rotation_profile_flag_final[good_freq]
                                 
             n_freq_final = len(freq1_final)
         else:
@@ -3126,12 +3269,13 @@ class Chunk(FamedStar):
 
         
         # Print summary infomation of the run
+
         if self.cp.print_on_screen:
             if n_freq_final != 0:
                 print('\n Frequency [uHz]    sig\t\t n\t l\t m')
                 print(' ------------------------------------------------------')
                 for i in range(0, n_freq_final):
-                    print(f' {Fore.LIGHTGREEN_EX}{freq1_final[i]:.2f}{Style.RESET_ALL} {Fore.LIGHTGREEN_EX}{freq_sig1_final[i]:16.2f}{Style.RESET_ALL}\t {Fore.LIGHTMAGENTA_EX}{order_number_final[i]:d}{Style.RESET_ALL}\t {Fore.LIGHTYELLOW_EX}{angular_degree_final[i]:d}{Style.RESET_ALL}\t {Fore.LIGHTCYAN_EX}{azimuthal_number_final[i]:d}{Style.RESET_ALL} ')
+                    print(f' {Fore.LIGHTGREEN_EX}{freq1_final[i]:6.2f}{Style.RESET_ALL} {Fore.LIGHTGREEN_EX}{freq_sig1_final[i]:16.2f}{Style.RESET_ALL}\t {Fore.LIGHTMAGENTA_EX}{order_number_final[i]:d}{Style.RESET_ALL}\t {Fore.LIGHTYELLOW_EX}{angular_degree_final[i]:d}{Style.RESET_ALL}\t {Fore.LIGHTCYAN_EX}{azimuthal_number_final[i]:d}{Style.RESET_ALL} ')
                 print(' ------------------------------------------------------\n')
                     
 
@@ -3143,10 +3287,10 @@ class Chunk(FamedStar):
                 f.write('# Col 5: Left frequency range (uHz), Col 6: Right frequency range (uHz), \n')
                 f.write('# Col 7: Left frequency division (uHz), Col 8: Right frequency division (uHz), \n')
                 f.write('# Col 9: ASEF maximum (nested iterations), Col 10: Sampling counts (counts), Col 11: SPSD maximum (ppm^2/uHz), \n')
-                f.write('# Col 12: P (detection), Col 13: P (rotation), Col 14: P (duplicity), Col 15: Peak blending flag, Col 16: Sinc^2 profile flag.\n')
+                f.write('# Col 12: P (detection), Col 13: P (rotation), Col 14: P (duplicity), Col 15: Peak blending flag, Col 16: Sinc^2 profile flag, Col 17: Asymmetric Rotation profile flag. \n')
 
                 for i in range(0,n_freq):
-                    f.write('{:d} {:d}  {:15.5f}  {:12.5f}  {:15.5f}  {:15.5f}  {:15.5f}  {:15.5f}  {:15.2f}  {:15d}  {:15.5e}  {:12.3f}  {:12.3f}  {:10d}  {:10d}\n'.format(order_number[i],angular_degree[i],freq1[i],freq_sig1[i],range_maximum[0,i],range_maximum[1,i],divisions_maximum[0,i],divisions_maximum[1,i],asef_maximum[i],sampling_counts[i],spsd_maximum[i],detection_probability[i],rotation_probability[i],duplicity_probability[i],blending_profile_flag[i],sinc_profile_flag[i]))
+                    f.write('{:d} {:d}  {:15.5f}  {:12.5f}  {:15.5f}  {:15.5f}  {:15.5f}  {:15.5f}  {:15.2f}  {:15d}  {:15.5e}  {:12.3f}  {:12.3f}  {:10d}  {:10d}  {:10d}\n'.format(order_number[i],angular_degree[i],freq1[i],freq_sig1[i],range_maximum[0,i],range_maximum[1,i],divisions_maximum[0,i],divisions_maximum[1,i],asef_maximum[i],sampling_counts[i],spsd_maximum[i],detection_probability[i],rotation_probability[i],duplicity_probability[i],blending_profile_flag[i],sinc_profile_flag[i],asymmetric_rotation_profile_flag[i]))
 
 
         if n_freq_final != 0:
@@ -3160,10 +3304,10 @@ class Chunk(FamedStar):
                 f.write('# Col 6: Left frequency range (uHz), Col 7: Right frequency range (uHz), \n')
                 f.write('# Col 8: Left frequency division (uHz), Col 9: Right frequency division (uHz), \n')
                 f.write('# Col 10: ASEF maximum (nested iterations), Col 11: Sampling counts (counts), Col 12: SPSD maximum (ppm^2/uHz), Col 13: cosi \n')
-                f.write('# Col 14: P (detection), Col 15: P (rotation), Col 16: P (duplicity), Col 17: Peak blending profile flag, Col 18: Sinc^2 profile flag. \n')
+                f.write('# Col 14: P (detection), Col 15: P (rotation), Col 16: P (duplicity), Col 17: Peak blending profile flag, Col 18: Sinc^2 profile flag, Col 19: Asymmetric Rotation profile flag. \n')
 
                 for i in range(0, n_freq_final):
-                    f.write('{:2d} {:5d}  {:8.1f}  {:15.5f}  {:12.5f}  {:15.5f}  {:15.5f}  {:15.5f}  {:15.5f}  {:15.2f}  {:15d}  {:15.5e}  {:12.3f}  {:12.3f}  {:12.3f}  {:12.3f}  {:10d}  {:10d}\n'.format(order_number_final[i],angular_degree_final[i],azimuthal_number_final[i],freq1_final[i],freq_sig1_final[i],range_maximum_final[0,i],range_maximum_final[1,i],divisions_maximum_final[0,i],divisions_maximum_final[1,i],asef_maximum_final[i],int(sampling_counts_final[i]),spsd_maximum_final[i],cosi_final[i],detection_probability_final[i],rotation_probability_final[i],duplicity_probability_final[i],blending_profile_flag_final[i],sinc_profile_flag_final[i]))
+                    f.write('{:2d} {:5d}  {:8.1f}  {:15.5f}  {:12.5f}  {:15.5f}  {:15.5f}  {:15.5f}  {:15.5f}  {:15.2f}  {:15d}  {:15.5e}  {:12.3f}  {:12.3f}  {:12.3f}  {:12.3f}  {:10d}  {:10d}  {:10d}\n'.format(order_number_final[i],angular_degree_final[i],azimuthal_number_final[i],freq1_final[i],freq_sig1_final[i],range_maximum_final[0,i],range_maximum_final[1,i],divisions_maximum_final[0,i],divisions_maximum_final[1,i],asef_maximum_final[i],int(sampling_counts_final[i]),spsd_maximum_final[i],cosi_final[i],detection_probability_final[i],rotation_probability_final[i],duplicity_probability_final[i],blending_profile_flag_final[i],sinc_profile_flag_final[i],asymmetric_rotation_profile_flag_final[i]))
 
         # Values to track
         self.local_epsi[run_number] = local_epsi

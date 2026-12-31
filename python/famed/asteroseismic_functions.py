@@ -201,7 +201,7 @@ def compute_dnu_scaling(numax, numax_threshold=300, numax_coeff_low=0.267, numax
     Notes
     -----
     The calculation takes the form:
-    .. math:: \Delta\nu = a\nu_{\mathrm{max}}^{b}
+    .. math:: Dnu = nu_max^b
     """
     
     # nuMax has to be in microHz. Following scaling relations calibrated by

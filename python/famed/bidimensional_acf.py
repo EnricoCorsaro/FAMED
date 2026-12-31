@@ -415,9 +415,15 @@ def numax_estimate_ACF(cacf_results, initial_numax = None, max_acf_fit_iteration
         if "fit_numax_sig" in data
     ]
 
+    numax_ACF_sig = np.average(numax_sig_estimates_ACF)
+    tmp_zero = np.where(np.asarray(numax_sig_estimates_ACF) == 0.)[0]
+    numax_sig_estimates_ACF = np.asarray(numax_sig_estimates_ACF)
+    
+    if len(tmp_zero) > 0:
+        numax_sig_estimates_ACF[tmp_zero] = numax_ACF_sig
+    
     weights = 1.0/(np.array(numax_sig_estimates_ACF)**2)
     numax_ACF = np.average(numax_estimates_ACF,weights=weights)
-    #numax_ACF_sig = np.average(numax_sig_estimates_ACF)
     numax_ACF_sig = np.min(numax_sig_estimates_ACF)
 
     return numax_ACF, numax_ACF_sig, results

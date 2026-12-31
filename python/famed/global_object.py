@@ -1241,7 +1241,7 @@ class Global(FamedStar):
             print('\n Frequency [uHz]    sig\t\t n\t l')
             print(' ---------------------------------------------')
             for i in range(0,n_freq):
-                print(f' {Fore.LIGHTGREEN_EX}{freq1_final[i]:.2f}{Style.RESET_ALL} {Fore.LIGHTGREEN_EX}{freq_sig1_final[i]:16.2f}{Style.RESET_ALL}\t {Fore.LIGHTMAGENTA_EX}{order_number[i]:d}{Style.RESET_ALL}\t {Fore.LIGHTYELLOW_EX}{angular_degree[i]:d}{Style.RESET_ALL}')
+                print(f' {Fore.LIGHTGREEN_EX}{freq1_final[i]:6.2f}{Style.RESET_ALL} {Fore.LIGHTGREEN_EX}{freq_sig1_final[i]:16.2f}{Style.RESET_ALL}\t {Fore.LIGHTMAGENTA_EX}{order_number[i]:d}{Style.RESET_ALL}\t {Fore.LIGHTYELLOW_EX}{angular_degree[i]:d}{Style.RESET_ALL}')
             print(' ---------------------------------------------\n')
 
 

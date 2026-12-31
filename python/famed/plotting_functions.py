@@ -8,6 +8,7 @@ from matplotlib.backends.backend_pdf import PdfPages
 import matplotlib.pyplot as plt
 import matplotlib.transforms as transforms
 import matplotlib.ticker
+from matplotlib.ticker import ScalarFormatter
 
 __all__ = ['background_plot',
            'global_plot',
@@ -58,14 +59,13 @@ def background_plot(famed_obj):
         numax_comparison_plot(famed_obj,ax_numax,display_xlabel=False)
         ax_numax_weights = fig.add_axes([0.05,0.07,0.25,0.10])
         numax_weights_plot(famed_obj,ax_numax_weights)
-    else:
-        ax_numax = fig.add_axes([0.05,0.07,0.25,0.295])
-        numax_comparison_plot(famed_obj,ax_numax)
    
-    ax_acf = fig.add_axes([0.35,0.07,0.12,0.34])
-    acf_plot(famed_obj,ax_acf,background=True)
-    ax_amax = fig.add_axes([0.35,0.50,0.12,0.34])
-    amax_plot(famed_obj,ax_amax)
+    if famed_obj.flag_envelope_detected:
+        ax_acf = fig.add_axes([0.35,0.07,0.12,0.34])
+        acf_plot(famed_obj,ax_acf,background=True)
+        ax_amax = fig.add_axes([0.35,0.50,0.12,0.34])
+        amax_plot(famed_obj,ax_amax)
+    
     ax_psdfit = fig.add_axes([0.53,0.51,0.45,0.33])
     psd_plot_bkg(famed_obj,ax_psdfit)
     ax_prior1 = fig.add_axes([0.52,0.07,0.1,0.30])
@@ -79,7 +79,9 @@ def background_plot(famed_obj):
     ax_text = fig.add_axes([0.36,0.88,0.65,0.25],xticks=[],yticks=[])
     text_panel_bkg(famed_obj,ax_text)
 
-
+    #pdf.savefig()
+    #pdf.close()
+    
 def global_plot(famed_obj):
     """
     Produce the multipanel GLOBAL output plot for FAMED.
@@ -238,7 +240,7 @@ def numax_comparison_plot(famed_obj,ax=None,display_xlabel=True):
     if not famed_obj.flag_input_numax_fit:
         ax.errorbar(famed_obj.numax_2DACF,min_psd + height_range*0.032,xerr=famed_obj.numax_sig_2DACF,
             color='violet',mec='violet',marker='o',mfc='purple',ms=10*famed_obj.numax_final_weights[0],
-            label=r' $\nu_\mathrm{max}^\mathrm{2D ACF}$')
+            label=r' $\nu_\mathrm{max}^\mathrm{2DACF}$')
         ax.errorbar(famed_obj.numax_CoV,min_psd + height_range*0.08,xerr=famed_obj.numax_sig_CoV,
             color='gold',mec='gold',marker='o',mfc='darkorange',ms=10*famed_obj.numax_final_weights[1],
             label=r' $\nu_\mathrm{max}^\mathrm{CoV}$')
@@ -341,13 +343,13 @@ def numax_weights_plot(famed_obj,ax=None):
 
 def collapsed_acf_plot(famed_obj,ax=None,display_xlabel=True):
     """
-    Plots the resulting collapsed ACF out of the 2D ACF computed for obtaining a guess of nuMax from
+    Plots the resulting collapsed ACF out of the 2DACF computed for obtaining a guess of nuMax from
     a power spectral density
     """
     if ax is None:
         plt.clf()
         ax = plt.axes()
-    ax.set_ylabel(r'Collapsed 2D ACF')
+    ax.set_ylabel(r'Collapsed 2DACF')
 
     min_CACF = 1.0
     max_CACF = 0.0
@@ -406,7 +408,7 @@ def collapsed_acf_plot(famed_obj,ax=None,display_xlabel=True):
     # 4. Plot final nuMax value with its uncertainty
     ax.axvline(famed_obj.numax_2DACF,ls='-.',
         color='violet',zorder=1,
-        label=r' $\nu_\mathrm{max}^\mathrm{2D ACF}$')
+        label=r' $\nu_\mathrm{max}^\mathrm{2DACF}$')
     ax.errorbar(famed_obj.numax_2DACF,max_CACF,xerr=famed_obj.numax_sig_2DACF,ecolor='violet',marker='o',mfc='purple',ms=7)
     
     ax.set_ylim(min_CACF,max_CACF*1.3)
@@ -615,10 +617,10 @@ def prior_plot(famed_obj,parameter,full_range=None,ax=None,display_ylabel=True):
     catalog_id = famed_obj.catalog_id
     star_id = famed_obj.actual_star_id
     data_dir, star_dir, results_dir, _ = bkg.get_working_paths(catalog_id,star_id,famed_obj.bkg_fit_subdir,famed_obj.cp.diamonds_path)
-    model_name = bkg.get_background_name(catalog_id,star_id,results_dir)
+    model_name = bkg.get_background_name(results_dir)
     plot_labels = get_background_plot_labels(model_name)
 
-    params,lower_error,upper_error = bkg.get_background_params(catalog_id,star_id,results_dir)
+    params,lower_error,upper_error = bkg.get_background_params(results_dir)
     n_params = len(params)
     hyperpar1,hyperpar2,hyperpar3,hyperpar4,prior_type,log_density = bkg.get_prior_parameters(results_dir)
     prior_type_name = ['flat','gauss','s-gauss','g-flat']
@@ -730,9 +732,9 @@ def evolution_plot(famed_obj,parameter,ax=None,display_xlabel=True):
     catalog_id = famed_obj.catalog_id
     star_id = famed_obj.actual_star_id
     data_dir, star_dir, results_dir, _ = bkg.get_working_paths(catalog_id,star_id,famed_obj.bkg_fit_subdir,famed_obj.cp.diamonds_path)
-    model_name = bkg.get_background_name(catalog_id,star_id,results_dir)
+    model_name = bkg.get_background_name(results_dir)
     plot_labels = get_background_plot_labels(model_name)
-    params,lower_error,upper_error = bkg.get_background_params(catalog_id,star_id,results_dir)
+    params,lower_error,upper_error = bkg.get_background_params(results_dir)
     n_params = len(params)
 
     if ax is None:
@@ -790,9 +792,14 @@ def psd_plot_bkg(famed_obj,ax=None):
         freq_avg,psd_avg = bkg.get_background_data(catalog_id,star_id + '_avg',data_dir)
     
     _,_,results_dir,_ = bkg.get_working_paths(catalog_id,actual_star_id,famed_obj.bkg_fit_subdir,famed_obj.cp.diamonds_path)
-    model_name = bkg.get_background_name(catalog_id,actual_star_id,results_dir)
-    params, _, _ = bkg.get_background_params(catalog_id,actual_star_id,results_dir)
-    b1,b2,h_long,h_gran1,h_gran2,h_gran_original,g,g2,w,h_color = bkg.background_function(params,freq,famed_obj.nyquist,model_name)
+    model_name = bkg.get_background_name(results_dir)
+    params, _, _ = bkg.get_background_params(results_dir)
+
+    if famed_obj.cp.integration_frequency == 0.0:
+        integration_frequency = famed_obj.nyquist
+    else:
+        integration_frequency = famed_obj.cp.integration_frequency
+    b1,b2,h_long,h_gran1,h_gran2,h_gran_original,g,g2,w,h_color = bkg.background_function(params,freq,integration_frequency,model_name)
 
     numax = params[-2]
     dnu = famed_obj.acf_dnu_bkg
@@ -809,14 +816,6 @@ def psd_plot_bkg(famed_obj,ax=None):
     ax.axvline(famed_obj.numax,ls=':',c='lightgrey',lw=1)
     ax.loglog(freq,psd,c='steelblue',label='Full PSD')
 
-    #psd_avg_interp = interp1d(freq_avg,psd_avg,fill_value='extrapolate',bounds_error=False)(freq)
-
-    #plt.loglog(freq,psd_avg_interp/psd_smth,c='red')
-    #psd_ratio_smth = smooth(psd_avg_interp/psd_smth,window_len=win_len,window='flat')
-    #tmp = np.where(freq > famed_obj.numax)[0]
-    #plt.loglog(freq,psd_ratio_smth,c='yellow')
-    #print(np.mean(psd_ratio_smth[tmp]))
-
     if famed_obj.flag_averaged_psd:
         ax.loglog(freq_avg,psd_avg,c='lightsteelblue',label='Averaged PSD')
     
@@ -825,15 +824,20 @@ def psd_plot_bkg(famed_obj,ax=None):
     else:
         min_freq = np.min(freq)
     
-    #min_freq = 1e-1 # adopted for KIC 002309524
-    #min_freq = 5e-1 # adopted for KIC 004448777
-    #min_freq = 1e0 # adopted for KIC 008561221
-    #min_freq = np.min(freq) # original
-    max_freq = np.max(freq)
-    #max_freq = 4000. # adopted for KIC 008561221
+    min_freq = np.min(freq) # original
+    max_freq = np.max(freq) # original
+    #min_freq = 0.5
+    #max_freq = 283.0
+    #min_freq = 1.0
+    #max_freq = 8496.0
+    #min_freq = 0.1    # evolved rgb
+    #max_freq = 4166.0
     ax.set_xlim(min_freq, max_freq)
     ax.set_ylim(np.min(w)*0.1,np.max(psd))     # original
-    #ax.set_ylim(np.min(w)*0.1,1e6)   # adopted for KIC006117517_30 
+    #ax.set_ylim(0.87,1010228.0)     # freq. res. degradation
+    #ax.set_ylim(np.min(w)*0.1,np.max(psd)*0.3)     # KIC 12008916
+    #ax.set_ylim(np.min(w)*0.1,np.max(psd)*1.5)     # SG
+    #ax.set_ylim(0.01,200)     # mock
     ax.set_xlabel(r'Frequency ($\mu$Hz)')
     ax.set_ylabel(r'PSD (ppm$^2$/$\mu$Hz)')
     ax.plot(freq,psd_smth,'k',lw=2)
@@ -848,14 +852,39 @@ def psd_plot_bkg(famed_obj,ax=None):
     ax.plot(freq,b1,'r-',lw=3)
     ax.plot(freq,b2,'g--',lw=2)
     #ax.legend(loc="lower left",fontsize=12)
-    #ax.set_xticklabels([]) 
+    # 'KIC 3744681 - Secondary Clump'
+    # 'KIC 12008916 - RGB'
+    # 'KIC 4448777 - Early RGB'
+    # 'KIC 12069424 - MS'
+    # 'KIC 8561221 - Late SG'
+    # 'KIC 4351319 - Late SG'
+    # r'Evolved RGB - Model: $\mathcal{H}^3_\mathrm{G}$'
+    #scal = 0.08   3744681
+    #scal = 0.176   #KIC 12008916
+    #scal = 0.14   #freq. res. degradation
+    #scal = 0.1   #KIC 3744681
+    #scal = 0.23   #KIC 4448777
+    #scal = 0.23   #KIC 12008916
+    #x_start = 0.15   # LC
+    #x_start = 1.47   # SC
+    #y_start = 0.60
+    #y_start = np.exp(scal*np.log(np.max(psd)-(np.min(w)*0.1))) + np.min(w)*0.1     # RGs
+    #y_start = np.exp(scal*np.log(1010228.0-0.87)) + 0.87     # RGs
+    #x_start = 0.15 # evolved RGB
+    #y_start = 60.0 
+    # x_start = 0.17 mock
+    # y_start = 0.05 mock 
+    #ax.set_xticklabels([])
+    #$\mathcal{H}^2_\mathrm{CG}
+    #ann = ax.annotate('',xy=(15,0.55),xycoords=transforms.blended_transform_factory(ax.transData,ax.transAxes),xytext=(15,0.8),textcoords=transforms.blended_transform_factory(ax.transData,ax.transAxes),arrowprops=dict(color='red', lw=2, arrowstyle='-|>'))
     ann = ax.annotate('',xy=(famed_obj.numax,.90),xycoords=transforms.blended_transform_factory(ax.transData,ax.transAxes),xytext=(famed_obj.numax,1),textcoords=transforms.blended_transform_factory(ax.transData,ax.transAxes),arrowprops=dict(color='limegreen', lw=2, arrowstyle='-|>'))
-    #ax.text(1.0,1e5,r'T = 1470 d', c='black',fontsize=15)
-    #ax.text(1.0,1e5,r'T = 365 d', c='black',fontsize=15)
-    #ax.text(1.0,1e5,r'T = 90 d', c='black',fontsize=15)
-    #ax.text(1.0,1e5,r'T = 30 d', c='black',fontsize=15)
-    #ann2 = ax.annotate('',xy=(15,.55),xycoords=transforms.blended_transform_factory(ax.transData,ax.transAxes),xytext=(15,0.8),textcoords=transforms.blended_transform_factory(ax.transData,ax.transAxes),arrowprops=dict(color='red', lw=2, arrowstyle='-|>'))
+    #ax.text(x_start,y_start,'T = 30 d',size=20,verticalalignment='baseline', horizontalalignment='left', 
+    #        bbox=dict(boxstyle="round",
+    #               ec=(0.5, 0.5, 0.5),
+    #               fc=(0.5, 0.8, 0.8),
+    #               ))
     ann.arrow_patch.set_clip_box(ax.bbox)
+
 
 def nested_iterations_plot(famed_obj,ax=None,chunk=None):
     """
@@ -958,7 +987,8 @@ def psd_plot(famed_obj,ax=None,chunk=None):
                 ann = plt.annotate('',xy=(mode,.9),xycoords=transforms.blended_transform_factory(ax.transData,ax.transAxes),xytext=(mode,1),textcoords=transforms.blended_transform_factory(ax.transData,ax.transAxes),arrowprops=dict(color=famed_obj.cp.psd_line, lw=2, arrowstyle='-|>'))
                 ann.arrow_patch.set_clip_box(ax.bbox)
         ax.text(mode,.73,'(%i,%i)'%(order,degree),rotation='vertical',ha='right',fontsize='x-small',color=famed_obj.cp.psd_modeid,transform=transforms.blended_transform_factory(ax.transData,ax.transAxes),clip_on=True)
-        
+
+
 def psd_inset_plot(famed_obj,ax=None,chunk=None):
     """
     Plot a small inset of the PSD centered around nuMax
@@ -989,6 +1019,7 @@ def psd_inset_plot(famed_obj,ax=None,chunk=None):
     ax.yaxis.set_minor_locator(y_minor)
     ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
     plt.setp(ax.get_yticklabels(), visible=False)
+
 
 def psd_total_plot(famed_obj,ax=None):
     """
@@ -1340,7 +1371,6 @@ def asef_histogram(famed_obj,ax=None,chunk=None):
         plt.axvline(octu_upper,.5,.55,zorder=5,color=famed_obj.cp.text4,lw=2)
         plt.plot([octu_lower,octu_upper],[.55,.55],transform=transforms.blended_transform_factory(ax.transData,ax.transAxes),zorder=5,color=famed_obj.cp.text4,lw=2)
         ann=plt.annotate('',xy=(octu,.58),xycoords=transforms.blended_transform_factory(ax.transData,ax.transAxes),xytext=(octu,.68),textcoords=transforms.blended_transform_factory(ax.transData,ax.transAxes),arrowprops=dict(color=famed_obj.cp.text4, lw=1, arrowstyle='-|>'),clip_on=True)
-        #ann.arrow_patch.set_clip_box(ax.bbox
         
     plt.axhline(y=famed_obj.threshold_asef*np.max(asef_hist), color='white', linestyle='--')
   

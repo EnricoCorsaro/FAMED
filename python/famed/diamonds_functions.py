@@ -181,18 +181,18 @@ def get_background(catalog_id, star_id, background_results_dir, background_run_n
             flag_avgpsd = int(config[16])
 
             # Read background model fitted parameters obtained by the Background code extension of DIAMONDS
-            print(f' Reading background fit result from {Fore.LIGHTGREEN_EX}BACKGROUND{Style.RESET_ALL} module solution {Fore.LIGHTYELLOW_EX}{background_run_number}{Style.RESET_ALL}\n')
+            print(f' Reading background fit result from {Fore.LIGHTGREEN_EX}BACKGROUND{Style.RESET_ALL} module solution {Fore.LIGHTYELLOW_EX}{background_run_number}{Style.RESET_ALL}')
             bg_par = np.loadtxt(results_dir + background_summary_filename,skiprows=2, usecols=(0,))
 
         else:
             # Read background model fitted parameters obtained by the Background code extension of DIAMONDS
-            print(' Reading background fit result from subfolder' + str(background_run_number).zfill(2) + '\n')
+            print(' Reading background fit result from subfolder' + str(background_run_number).zfill(2))
             results_dir = str(background_results_dir) + '/' + catalog_id + star_id + '/' + str(background_run_number).zfill(2) + '/'
-            bg_par, _, _ = bkg.get_background_params(catalog_id, star_id, results_dir)
+            bg_par, _, _ = bkg.get_background_params(results_dir)
 
             # Read background model name
             if os.path.isfile(background_results_dir/(catalog_id + star_id)/str(background_run_number).zfill(2)/'background_computationParameters.txt'):
-                bg_name = bkg.get_background_name(catalog_id, star_id, results_dir)
+                bg_name = bkg.get_background_name(results_dir)
             else:
                 config = np.loadtxt(background_results_dir/(catalog_id + star_id)/str(background_run_number).zfill(2)/'background_configuringParameters.txt',dtype='str',comments='#')
                 bg_name = config[-2]
@@ -221,6 +221,8 @@ def get_background(catalog_id, star_id, background_results_dir, background_run_n
             raise NameError(f' {Fore.LIGHTRED_EX}There is no background model recognized by PeakBagging with the name {bg_name}{Style.RESET_ALL}')
         else:
             bg_par = bg_variables[1:].astype(np.float)
+
+    print(f' Background model name: {Fore.LIGHTCYAN_EX}{bg_name}{Style.RESET_ALL}\n')
 
     bgp = {'parameters':    bg_par,
            'name':          bg_name,

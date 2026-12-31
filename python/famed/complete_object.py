@@ -82,21 +82,21 @@ class Complete(FamedStar):
         peakbagging_filename_chunk = self.star_dir/self.cp.summary_subdir/(self.catalog_id + self.star_id + self.cp.peakbagging_filename_label + self.cp.isla_subdir + '_')
 
         if (run < 0):
-            filename_summary = np.sort(glob.glob(str(peakbagging_filename_chunk) + '*' + self.modality + '.txt'))
+            filename_summary = np.sort(glob.glob(str(peakbagging_filename_chunk) + '*' + 'CHUNK.txt'))
         else:
-            filename_summary = np.sort(glob.glob(str(peakbagging_filename_chunk) + str(run) + '_' + self.modality + '.txt'))
+            filename_summary = np.sort(glob.glob(str(peakbagging_filename_chunk) + str(run) + '_CHUNK.txt'))
 
         n_chunks = len(filename_summary)
         bg_names = []
         run_labels = []
         fwhm_values = []
 
-        tail_str = str('_' + self.modality + '.txt')
+        tail_str = str('_CHUNK.txt')
         len_tail = len(tail_str)
         len_head = len(str(peakbagging_filename_chunk))
 
         if self.cp.print_on_screen:
-            print(f' Number of chunks available for high-dimensional fitting:{Fore.LIGHTCYAN_EX}', n_chunks, f'{Style.RESET_ALL}\n')
+            print(f' Number of chunks available for high-dimensional fitting: {Fore.LIGHTCYAN_EX}{n_chunks}{Style.RESET_ALL}\n')
 
         self.chunk_number_complete = [None]*n_chunks
         self.enn = [None]*n_chunks
@@ -204,7 +204,7 @@ class Complete(FamedStar):
                 fwhm_values = fwhm_values[0]
 
             if self.cp.print_on_screen:
-                print(f" Performing the high-dimensional fit with DIAMONDS for {Fore.LIGHTCYAN_EX}",n_chunks, f"{Style.RESET_ALL}chunk(s).\n")
+                print(f" Performing the high-dimensional fit with DIAMONDS for {Fore.LIGHTCYAN_EX}{n_chunks}{Style.RESET_ALL} chunk(s).\n")
                 print(" This operation may take up to several minutes...")
 
             peakbagging_parameters = { 'subdir':     self.cp.complete_subdir,
@@ -298,7 +298,7 @@ class Complete(FamedStar):
                     fwhm_sig_low = lower_error[2:n_params:3]
                     fwhm_sig_up = upper_error[2:n_params:3]
 
-                    print(f" Number of modes that will be printed:{Fore.LIGHTCYAN_EX}", n_modes, f"{Style.LIGHTRED_EX}\n")
+                    print(f" Number of modes that will be printed: {Fore.LIGHTCYAN_EX}{n_modes}{Style.RESET_ALL}\n")
 
                     self.mode_freq[index] = freq
                     self.mode_amp[index] = amp
