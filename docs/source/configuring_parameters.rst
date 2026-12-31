@@ -182,7 +182,7 @@ The amount of standard deviations, with the standard deviation obtained from the
 * ``low_numax_threshold``
 A limiting value for :math:`\nu_{max}` that defines which class of background models has to be adopted for the model comparison. Stars below this threshold take into account the colored noise effects. Default value is set to 10.0 :math:`\nu\mbox{Hz}`. 
 
-* ``n_iterations_model_selection`` 3
+* ``n_iterations_model_selection``
 The number of iterations performed for the evaluation of a Bayesian model comparison during both the model selection phase and the oscillation envelope detection test. Default is set to 3 to provide odd numbers of outcomes and an unambiguous discrimation of the best result. 
 
 * ``numax_prior_type`` gaussian
@@ -191,7 +191,7 @@ The prior type for :math:`\nu_{max}`. Default is set to gaussian meaning that a 
 * ``min_freq_multiplication_factor``
 A multiplication factor for defining the minimum frequency allowed for assessing the length of the adopted chunk in the evaluation of the AvgPSD. If the time duration of a chunk exceeds in frequency the value of :math:`\nu_{max}` of the star, then no AvgPSD is computed. Default value is set to 10.0. Increase this value to further limit the application of the AvgPSD.
 
-* ``n_sigma_prior_adjust`` 3.0
+* ``n_sigma_prior_adjust``
 The number of times the uncertainty on the final guess for :math:`\nu_{max}` is enlarged to set up the corresponding Gaussian prior (if enable) for the fitting of the best background model. Default value is set to 3.0 to ensure that the prior is not too tight, allowing the nested sampling to converge more smoothly.
 
 * ``n_sigma_prior_improve``
