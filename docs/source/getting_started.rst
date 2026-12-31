@@ -100,10 +100,43 @@ It will ask confirmation to remove existing files for the two of the sample star
 
 The configuring parameters for the Python version can be found in the files ``famed_config.yml`` and ``famed_configuring_parameters.txt``. The Python version reads ``famed_config.yml`` first and has a path to ``famed_configuring_parameters.txt`` within. You can customize the path to point to specific files for different stars if you need to change the parameters. However, the default values should work for most types of stars. Additionally, the Python version will look for a ``famed_config.yml`` file in your current working directory first, before using the default file under the source code directory.
 
-There are two ways to perform the ``GLOBAL`` computations on your data: 1) Step-by-step and 2) All at once. 
+There are two ways to perform the ``GLOBAL`` and ``CHUNK`` computations on your data: 1) Step-by-step and 2) All at once, which are detailed in the corresponding sections. A more recent version of the pipeline now allows to perform a fully automated estimation of the background level in the stellar PSD by providing only the input light curve.
 
-Step-by-step
-------------
+Preliminary step: automated estimation of the background level
+--------------------------------------------------------------
+FAMED now contains a module named BACKGROUND, which allows to automatically locate the position of a potential oscillation power excess, identify and fit the best background model, and test the significance of the oscillation envelope by means of a Bayesian model comparison. More details about the functioning of this module can be found in the corresponding publication Corsaro et al. (2026), A&A. The execution of this preliminary module is mandatory for the execution of the subsequent ones. The execution is very simple and it can be done as follows for the case of the RGB star KIC 12008916:
+
+.. code :: python
+
+     >>> import famed as f
+     >>> f.run.BACKGROUND('KIC','012008916')
+
+
+If no re-fitting is needed, for example when some of the plotting needs to be changed, it is possible to execute the module in a quick way just to produce the ouputs as:
+
+.. code :: python
+
+     >>> f.run.BACKGROUND('KIC','012008916', force=False)
+
+In case one wants to feed in an input estimate for :math:`\nu_{max}` it is possible to do so by providing either a direct :math:`\nu_{max}` guess or estimates of :math:`T_\mathrm{eff}` and :math:`logg`. This will guide the algorithm for the search of solar-like oscillations by taking into account the new input estimate.
+
+.. code :: python
+
+     >>> f.run.BACKGROUND('KIC','012008916', numax_guess = 160.)
+
+
+.. code :: python
+
+     >>> f.run.BACKGROUND('KIC','012008916', teff = 5454., logg = 3.7)
+
+Lastly, it is also possible to force the module to skip the part relative to the search and identification of the oscillation power excess by providing an input :math:`\nu_{max}` for the fit. The command line to execute the module in this configuration is provided below.
+
+.. code :: python
+
+     >>> f.run.BACKGROUND('KIC','012008916', numax_fit = 160.)
+
+Step-by-step analysis of stellar oscillations
+---------------------------------------------
 In this method we load the data in, create the initial islands sampling, identifiy modes from the islands sampling, and plot the results as separate steps.  The required input are a catalog id, star id, and effective temperature. 
 
 .. code :: python

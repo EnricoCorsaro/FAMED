@@ -20,6 +20,9 @@ YOUR_LOCAL_ROOT_PATH_HERE/FAMED/idl
 
 The path where you have stored the FAMED pipeline. If you are not using the shell script installation, you will need to replace the name YOUR_LOCAL_ROOT_PATH_HERE with the actual path containing the FAMED package. This path has to refer to the specific folder that contains either the IDL or Python code (in the example shown, we are using the idl folder). This path is used by FAMED to actually run the pipeline. This path is by default within the ``root_path`` parameter but the user may decide to use a different location.
 
+* ``lc_subdir``
+This is the name of the sub-folder contained under ``Background/data/`` where the user stores the input light curve datasets to be used for the BACKGROUND modality. Default value is set to ``lightcurves``. In case no lightcurve is available for the star to analyze, this folder can be empty and in replacement to it an input power spectral density, to be stored under ``Background/data/`` has to be provided.
+
 * ``global_subdir``
 This is the name of the sub-folder that contains the results for the GLOBAL modality multi-modal sampling, as well as a filename suffix for priors and results related to the GLOBAL modality. Default value is set to ``global``.
 
@@ -92,6 +95,132 @@ The solar :math:`\Delta\nu`, set to 134.9 :math:`\mu\mbox{Hz}`
 
 * ``numax_sun``
 The solar :math:`\nu_{max}`, set to 3150 :math:`\mu\mbox{Hz}`
+
+Background fitting
+^^^^^^^^^^^^^^^^^^
+* ``integration_frequency``
+The actual integration frequency, in replacement to Nyquist limit, as obtained from the integration time of the instrumentation :math:`\Delta t_\mathrm{int}` through the relation :math:`\nu_\mathrm{int} = \left( 2 \Delta t_\mathrm{int} \right)^{-1}`. This has to be set only for cases where the integration time is significantly lower than the sampling time (see also Chaplin et al. 2014). Default value is set to 0.0, meaning that the Nyquist frequency is considered for evaluating the attenuation of the signal at high frequency.
+
+* ``subplot_parameter1``
+The identifier of a first background free parameter for which the plot of the marginal probability distribution (MPD) and of the nested sampling evolution is desired. This number ranges from 0 up to the maximum number of free parameters of the given model -1. It can also be inserted as starting from the end, using a minus sign in front of the number according to the Python indexing format. For example specifying -1 will plot the last free parameter of the set, while 0 will plot the first one. Default value is set to 0. 
+
+* ``subplot_parameter2``
+The identifier of a second background free parameter for which the plot of the MPD and of the nested sampling evolution is desired. Default value is set to -2.
+
+* ``lc_chunk_length``
+The length expressed in days of the chunk of lightcurve to be used for the evaluation of the averaged PSD. This is the standard reference length to be used for non-limiting cases. Default value is set to 90.
+
+* ``lc_chunk_length_low_numax``
+Similar as the previous parameter but applied to stars having :math:`\nu_{max}` below the threshold specified by the configuring parameter ``low_numax_threshold`` (see below). This is set to be larger the stars in non-limiting cases to accomodate the scarse resolution available in low frequency regimes and provide a better estimation of the noise level at higher frequencies. Default value is set to 120.
+
+* ``lc_chunk_length_high_numax``
+Similar as for ``lc_chunk_length`` but for stars having power spectral density datasets with a large number of databins (on the order of :math:`10^5`), a Nyquist frequency above 500 :math:`\mu\mbox{Hz}`, and a :math:`\nu_{max} > 300 \mu\mbox{Hz}`. Default value is set to 30.
+
+* ``minimum_allowed_chunks``
+The minimum number of chunks that must be available in order to evaluate the AvgPSD. If the length of the original light curve is too short to surpass this lower limit then the full PSD is taken into account for the entire computation. Default value is set to 5 as it is found to represent a good condition to obtain a significant amount of improvement in computational speed, and at the same time guarantee more stability by considering enough statistics in the averaging process of the chunks.
+
+* ``acf_overlap_scale_1``
+A factor setting the overlap between windows of PSD for which the collapsed 2DACF and CoV are computed. Default value is set to 6.  
+
+* ``acf_overlap_scale_2``
+Similar as for the previous parameter but with a higher level of overlap, having a default value set to 10.
+
+* ``acf_overlap_scale_3``
+Similar as for the previous parameter but with a higher level of overlap, having a default value set to 20.
+
+* ``acf_width_factor_1``
+A multiplication factor to set the size of the window of PSD used to evaluate the collapsed 2DACF and CoV. Default value is set to 0.8. 
+
+* ``acf_width_factor_2``
+Similar as for the previous parameter but to obtain a larger window, having a default value set to 1.0.
+
+* ``acf_width_factor_3``
+Similar as for the previous parameter but to obtain a larger window, having a default value set to 1.5.
+
+* ``acf_width_factor_4``
+Similar as for the previous parameter but to obtain a larger window, having a default value set to 2.0.
+
+* ``acf_smoothing_factor_1``
+A smoothing factor for the raw signal of the collapsed 2DACF and CoV, used to evaluate a smoothed curve that is then fitted with a Gaussian function. Default value is set to 0.5. 
+
+* ``acf_smoothing_factor_2``
+Similar as for the previous parameter but to obtain a stronger smoothing effect, having a default value set to 1.0.
+
+* ``acf_smoothing_factor_3``
+Similar as for the previous parameter but to obtain a stronger smoothing effect, having a default value set to 1.5.
+
+* ``acf_min_freq_1min``
+Minimum frequency considered for the evaluation of the 2DACF and CoV spectra, adopted for datasets having Nyquist frequencies above 5000 :math:`\nu\mbox{Hz}` (e.g. NASA Kepler 1 min-cadence observations).
+
+* ``acf_min_freq_2min``
+Similar as for the previous parameter but for Nyquist frequencies below 5000 :math:`\nu\mbox{Hz}` and higher than 300 :math:`\nu\mbox{Hz}` (e.g. TESS 2 min-candence observations).
+
+* ``acf_min_freq_30min``
+Similar as for the previous parameter but for Nyquist frequencies below 300 :math:`\nu\mbox{Hz}` (e.g. Kepler 30 min-candence observations).
+
+* ``max_acf_fit_iterations``
+The number of iterations to search for consecutive, amplitude-descending order peaks in the collapsed 2DACF. This is used to improve the location of a proper peak caused by solar-like oscillations, which would naturally result in a broader structure than counterpart peaks of similar amplitude caused by artifacts in the PSD. Default value is set to 3.
+
+* ``n_sigma_numax_acf``
+A factor specifying how many standard deviations are taken into account in order to evaluate the frequency range of the collapsed 2DACF where to integral under the curve is computed. This is used in combination to the previous parameter to estimate the amount of signal (strength) contained in each ACF peak, in order to sort them by decreasing strength. Default value is set to 2.
+
+* ``cov_acf_plot_scale``
+A label to specify whether the plotting frequency scale of both the collapsed 2DACF and CoV spectra must be in linear or logarithmic scale. Default value is set to ``linear``, meaning that a linear scale is adopted. Choose ``log`` for a logarithmic scale instead, which is more useful for very low :math:`\nu_{max}` stars. 
+
+* ``weight_acf`` 1.
+A weight for the evaluation of a weighted mean that assess the reliability of the 2DACF estimate of :math:`\nu_{max}`. Default value is set to 1, meaning that the result is considered as fully reliable.
+
+* ``weight_cov`` 1.
+Similar as for the parameter ``weight_acf`` but in the case of the CoV estimate of :math:`\nu_{max}`. Default value is set to 1.
+
+* ``weight_scaling`` 1.
+Similar as for the parameter ``weight_acf`` but in the case of the scaling estimate of :math:`\nu_{max}`. Default value is set to 1.
+
+* ``n_sigma_numax_outlier`` 2.0
+The amount of standard deviations, with the standard deviation obtained from the sample of :math:`\nu_{max}` guesses, above which an individual estimate is considered as an outlier and therefore rejected from the averaging process. Default value is set to 2.0, allowing to improve the evaluation of a final guess.
+
+* ``low_numax_threshold``
+A limiting value for :math:`\nu_{max}` that defines which class of background models has to be adopted for the model comparison. Stars below this threshold take into account the colored noise effects. Default value is set to 10.0 :math:`\nu\mbox{Hz}`. 
+
+* ``n_iterations_model_selection`` 3
+The number of iterations performed for the evaluation of a Bayesian model comparison during both the model selection phase and the oscillation envelope detection test. Default is set to 3 to provide odd numbers of outcomes and an unambiguous discrimation of the best result. 
+
+* ``numax_prior_type`` gaussian
+The prior type for :math:`\nu_{max}`. Default is set to gaussian meaning that a Normal distribution is used. Alternatively, a uniform prior distribution is adopted, e.g. using the name 'uniform'.
+
+* ``min_freq_multiplication_factor`` 10.0
+
+* ``n_sigma_prior_adjust`` 3.0
+
+* ``n_sigma_prior_improve`` 2.0
+The amount of standard deviations, with the standard deviation computed from the actual nested sampling obtained in the first 5000 iterations, used to define new upper and lower bounds on the uniform prior of the free parameters related to amplitude and characteristic frequency of both the low-frequency Harvey-like profile (in case of a model containing 3 Harvey-like profiles) and the colored noise term. Default value is set to 2.0 to obtain narrower prior boundaries than those originally set and at the same time mantain a sufficiently wide range to allow for fully resolving the solution in the parameter space.
+
+* ``low_frequency_threshold_fit`` 0.0
+The minimum frequency value used to fit the power spectrum of the star. Default value is set to 0.0, meaning that no lower limit is adopted.
+
+* ``high_frequency_threshold_fit`` 0.0
+The maximum frequency value used to fit the power spectrum of the star. Default value is set to 0.0, meaning that no upper limit is adopted, which implies that the entire available spectrum is cosidered.
+
+* ``pca_activated`` 0
+A flag specifying whether the Principal Component Analysis for the dimensionality reduction has to be activated specifically for the fitting of the background model. Default is set to 0 meaning that PCA is not used. We recommend this option to avoid loss of sensible information during the sampling of the parameter space.
+
+* ``envelope_detection_test_activated`` 1
+A flag specifying whether the test for the detection of the oscillation envelope, through the Bayesian model comparison process, has to be executed. Default value is set to 1, meaning that the test is performed. Set it to 0 to deactivate the test.
+
+* ``envelope_detection_probability_threshold`` 0.993
+A reference threshold to deem the oscillation envelope detection sigificant. This value corresponds to a probability of 99.3%, adopted as a strong evidence condition in the Jeffreys' scale of strength for the evidence.
+
+* ``dnu_fraction_psd_smoothing_acf`` 20.
+The fraction of :math:`\Delta\nu` to evaluate a smoothing profile used to fit a Gaussian function for the estimation of the centroid. Default value is set to 20, and we recommend to keep this value unchanged.
+
+* ``upper_dnu_range_fraction`` 1.2
+The fraction to define the upper limit of the :math:`\Delta\nu` search range, which is evaluated around the estimated guess from the :math:`\nu_{max}`-:math:`\Delta\nu` relation. Default value is set to 1.2, meaning that a 20% upper deviation is allowed.
+
+* ``lower_dnu_range_fraction`` 0.8
+Similar to the previous parameter but now defining the lower limit of the :math:`\Delta\nu` search range. Default value is set to 0.8, meaning that a -20% lower deviation is allowed.
+
+* ``coefficient_mode_density`` 3.04
+The coefficient defining the effective number of modes per radial order. Default value is set to 3.04 for the case of NASA Kepler photometric observvations. It can be changed depending on the specific sensitivty of the instrumentation to low-degree modes.  
 
 Multi-modal sampling production
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
